@@ -1,9 +1,14 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
+import { ApiKeyGuard } from './auth/api-key.guard';
+import { AuthModule } from './auth/auth.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import configuration from './config/configuration';
 import { envValidationSchema } from './config/env.validation';
+import { DatabaseModule } from './database/database.module';
+import { HealthModule } from './health/health.module';
 
 const nodeEnv = process.env.NODE_ENV || 'development';
 
@@ -17,8 +22,11 @@ const nodeEnv = process.env.NODE_ENV || 'development';
       // Varios por entorno → .env.{env}.local > .env.{env} > .env
       envFilePath: [`.env.${nodeEnv}.local`, `.env.${nodeEnv}`, '.env'],
     }),
+    DatabaseModule,
+    HealthModule,
+    AuthModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [{ provide: APP_GUARD, useClass: ApiKeyGuard }, AppService],
 })
 export class AppModule {}

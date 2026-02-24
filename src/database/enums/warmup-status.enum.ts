@@ -1,0 +1,5 @@
+export enum WarmupStatus {
+  WARMUP_INITIAL = 'WARMUP_INITIAL',
+  WARMUP_GROWING = 'WARMUP_GROWING',
+  WARMED_UP = 'WARMED_UP',
+}
