@@ -36,8 +36,11 @@ lerna-debug.log*
 
 # dotenv environment variable files
 .env
+.env.development
 .env.development.local
+.env.test
 .env.test.local
+.env.production
 .env.production.local
 .env.local
 
@@ -56,7 +59,9 @@ docker-compose.override.yml
 *.tmp
 *.temp
 
-#lock files
+# lock files — no trackear para evitar divergencia entre entornos (dev, Docker, CI)
 bun.lock
 bun.lockb
 yarn.lock
+package-lock.json
+pnpm-lock.yaml
