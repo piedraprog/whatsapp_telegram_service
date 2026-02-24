@@ -55,3 +55,8 @@ docker-compose.override.yml
 # Temporary files
 *.tmp
 *.temp
+
+#lock files
+bun.lock
+bun.lockb
+yarn.lock
