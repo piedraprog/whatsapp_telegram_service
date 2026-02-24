@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+# . "$(dirname -- "$0")/_/husky.sh"
+
+# Ejecuta tests y lint con Bun
+# bun run test
+bun lint-staged
