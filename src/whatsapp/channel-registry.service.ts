@@ -42,6 +42,27 @@ export class ChannelRegistry {
     }
   }
 
+  setQr(channelId: string, qr: string, expiresAt: Date): void {
+    const entry = this.channels.get(channelId);
+    if (entry) {
+      this.channels.set(channelId, { ...entry, qr, qrExpiresAt: expiresAt });
+    }
+  }
+
+  clearQr(channelId: string): void {
+    const entry = this.channels.get(channelId);
+    if (entry) {
+      this.channels.set(channelId, { ...entry, qr: undefined, qrExpiresAt: undefined });
+    }
+  }
+
+  getQr(channelId: string): { qr: string; expiresAt: Date } | null {
+    const entry = this.channels.get(channelId);
+    if (!entry?.qr || !entry.qrExpiresAt) return null;
+    if (new Date() >= entry.qrExpiresAt) return null;
+    return { qr: entry.qr, expiresAt: entry.qrExpiresAt };
+  }
+
   updateHeartbeat(channelId: string): void {
     const entry = this.channels.get(channelId);
     if (entry) {

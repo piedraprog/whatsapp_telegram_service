@@ -15,6 +15,7 @@ import { GatewayModule } from './gateway/gateway.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { QueueModule } from './queue/queue.module';
 import { HealthModule } from './health/health.module';
+import { TelegramModule } from './telegram/telegram.module';
 import { WhatsappModule } from './whatsapp/whatsapp.module';
 
 const nodeEnv = process.env.NODE_ENV || 'development';
@@ -38,6 +39,7 @@ const nodeEnv = process.env.NODE_ENV || 'development';
     ChannelsModule,
     GatewayModule,
     QueueModule,
+    TelegramModule,
     NotificationsModule,
   ],
   controllers: [AppController],

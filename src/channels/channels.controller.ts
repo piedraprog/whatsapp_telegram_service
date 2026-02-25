@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  NotFoundException,
   Param,
   Post,
   Req,
@@ -51,6 +52,24 @@ export class ChannelsController {
   > {
     const companyId = this.getCompanyId(req);
     return this.channelsService.list(companyId);
+  }
+
+  @Get(':id/qr')
+  async getQr(
+    @Param('id') id: string,
+    @Req() req: Request,
+  ): Promise<{ qr: string; expiresAt: string }> {
+    const companyId = this.getCompanyId(req);
+    const data = await this.channelsService.getQr(id, companyId);
+    if (!data) {
+      throw new NotFoundException(
+        'No hay QR disponible. Puede ser: canal ya conectado, QR expirado, o la conexión con WhatsApp falló antes de generar el QR (revisa los logs del servidor; "connection errored" = reintenta más tarde o revisa red/firewall).',
+      );
+    }
+    return {
+      qr: data.qr,
+      expiresAt: data.expiresAt.toISOString(),
+    };
   }
 
   @Get(':id/status')

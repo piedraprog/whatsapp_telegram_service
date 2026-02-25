@@ -1,7 +1,7 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
-  NotImplementedException,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -9,6 +9,7 @@ import { Repository } from 'typeorm';
 import { Channel } from '../database/entities/channel.entity';
 import { ChannelStatus } from '../database/enums/channel-status.enum';
 import { NotificationsProcessorService } from '../notifications/notifications.processor';
+import { TelegramChannelService } from '../telegram/telegram-channel.service';
 import { BaileysSessionService } from '../whatsapp/baileys-session.service';
 import { ChannelRegistry } from '../whatsapp/channel-registry.service';
 import type { CreateChannelDto } from './dto/create-channel.dto';
@@ -22,6 +23,7 @@ export class ChannelsService {
     private readonly registry: ChannelRegistry,
     private readonly baileysSessionService: BaileysSessionService,
     private readonly notificationsProcessor: NotificationsProcessorService,
+    private readonly telegramChannelService: TelegramChannelService,
   ) {}
 
   private ensureOwnership(channel: Channel, companyId: string): void {
@@ -37,9 +39,25 @@ export class ChannelsService {
     channelId: string;
     status: string;
     message: string;
+    botUsername?: string;
   }> {
     if (dto.type === 'telegram') {
-      throw new NotImplementedException('Telegram se implementará en una tarea posterior');
+      if (!dto.botToken?.trim() || !dto.botUsername?.trim()) {
+        throw new BadRequestException('botToken y botUsername son requeridos para canal Telegram');
+      }
+      const result = await this.telegramChannelService.createTelegramChannel(
+        companyId,
+        dto.botToken.trim(),
+        dto.botUsername.trim(),
+        dto.displayName ?? null,
+      );
+      this.notificationsProcessor.createWorker(result.channelId, 'telegram');
+      return {
+        channelId: result.channelId,
+        status: result.status,
+        message: `Canal Telegram conectado como @${result.botUsername}`,
+        botUsername: result.botUsername,
+      };
     }
 
     const channel = this.channelRepo.create({
@@ -50,11 +68,15 @@ export class ChannelsService {
     const saved = await this.channelRepo.save(channel);
 
     await this.baileysSessionService.initSession(saved.id, companyId);
+    this.notificationsProcessor.createWorker(saved.id, 'whatsapp');
 
     return {
       channelId: saved.id,
       status: ChannelStatus.CONNECTING,
-      message: 'Escanea el QR enviado por WebSocket',
+      message:
+        'Obtén el QR por GET /channels/' +
+        saved.id +
+        '/qr o cuando el WebSocket avise con channel.qr_available',
     };
   }
 
@@ -78,6 +100,16 @@ export class ChannelsService {
       phoneNumber: ch.phoneNumber,
       createdAt: ch.createdAt,
     }));
+  }
+
+  async getQr(
+    channelId: string,
+    companyId: string,
+  ): Promise<{ qr: string; expiresAt: Date } | null> {
+    const channel = await this.channelRepo.findOne({ where: { id: channelId } });
+    if (!channel) return null;
+    this.ensureOwnership(channel, companyId);
+    return this.registry.getQr(channelId);
   }
 
   async getStatus(channelId: string, companyId: string): Promise<ChannelStatusDto> {
@@ -117,8 +149,13 @@ export class ChannelsService {
     this.ensureOwnership(channel, companyId);
 
     await this.notificationsProcessor.removeWorker(channelId);
-    await this.baileysSessionService.destroySession(channelId);
-    await this.channelRepo.remove(channel);
+    const isTelegram = await this.telegramChannelService.isTelegramChannel(channelId);
+    if (isTelegram) {
+      await this.telegramChannelService.deleteTelegramChannel(channelId);
+    } else {
+      await this.baileysSessionService.destroySession(channelId);
+      await this.channelRepo.remove(channel);
+    }
   }
 
   async reconnect(
@@ -130,6 +167,11 @@ export class ChannelsService {
       throw new NotFoundException('Canal no encontrado');
     }
     this.ensureOwnership(channel, companyId);
+
+    const isTelegram = await this.telegramChannelService.isTelegramChannel(channelId);
+    if (isTelegram) {
+      return { channelId, status: ChannelStatus.CONNECTED };
+    }
 
     await this.baileysSessionService.reconnect(channelId);
 

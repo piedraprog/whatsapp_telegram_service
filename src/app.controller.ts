@@ -1,5 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import { AppService } from './app.service';
+import { Public } from './auth/public.decorator';
 
 @Controller()
 export class AppController {
@@ -8,5 +9,17 @@ export class AppController {
   @Get()
   getHello(): string {
     return this.appService.getHello();
+  }
+
+  /** Para depuración: comprobar que el servidor responde y cómo conectar al WebSocket. En Network verás esta ruta. */
+  @Public()
+  @Get('ws-info')
+  getWsInfo(): { ok: boolean; namespace: string; message: string } {
+    return {
+      ok: true,
+      namespace: '/ws',
+      message:
+        'Conecta con Socket.IO a baseUrl/ws (auth.token = JWT). Suscríbete con emit("subscribe", { channelId }). El QR se obtiene por GET /channels/:id/qr; el WS envía channel.qr_available cuando hay QR y channel.status para desconexión.',
+    };
   }
 }

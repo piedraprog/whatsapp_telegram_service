@@ -21,6 +21,7 @@ export interface EncryptionConfig {
 
 export interface AppConfig {
   port: number;
+  baseUrl: string;
   database: DatabaseConfig;
   redis: RedisConfig;
   auth: AuthConfig;
@@ -29,6 +30,7 @@ export interface AppConfig {
 
 export default (): AppConfig => ({
   port: parseInt(process.env.PORT ?? '3000', 10) || 3000,
+  baseUrl: process.env.BASE_URL ?? 'http://localhost:3000',
   database: {
     host: process.env.DATABASE_HOST ?? '',
     port: parseInt(process.env.DATABASE_PORT ?? '5432', 10),

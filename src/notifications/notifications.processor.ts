@@ -1,4 +1,4 @@
-import { Injectable, NotImplementedException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Repository } from 'typeorm';
@@ -7,11 +7,17 @@ import { ChannelType } from '../database/enums/channel-type.enum';
 import { JobStatus } from '../database/enums/job-status.enum';
 import { Channel } from '../database/entities/channel.entity';
 import { NotificationJob } from '../database/entities/notification-job.entity';
+import { TelegramChannel } from '../database/entities/telegram-channel.entity';
 import { resolveSpintax } from '../common/spintax.util';
 import { BaileysSessionService } from '../whatsapp/baileys-session.service';
 import { RateLimiterService } from '../whatsapp/rate-limiter.service';
 import { WarmupService } from '../whatsapp/warmup.service';
 import { QueueService } from '../queue/queue.service';
+import {
+  getTelegramRateLimitSeconds,
+  isTelegramRateLimitError,
+  TelegramSendService,
+} from '../telegram/telegram-send.service';
 import type { NotificationFailedReason } from '../gateway/events/event-payloads';
 
 export const NOTIFICATION_DELIVERED_EVENT = 'notification.delivered';
@@ -38,17 +44,25 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
     private readonly channelRepo: Repository<Channel>,
     @InjectRepository(NotificationJob)
     private readonly jobRepo: Repository<NotificationJob>,
+    @InjectRepository(TelegramChannel)
+    private readonly telegramChannelRepo: Repository<TelegramChannel>,
     private readonly queueService: QueueService,
     private readonly baileysSessionService: BaileysSessionService,
     private readonly warmupService: WarmupService,
     private readonly rateLimiterService: RateLimiterService,
+    private readonly telegramSendService: TelegramSendService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async onModuleInit(): Promise<void> {
     const channels = await this.channelRepo.find({ select: ['id'] });
+    const telegramRows = await this.telegramChannelRepo.find({ select: ['id'] });
+    const telegramChannelIds = new Set(telegramRows.map((r) => r.id));
     for (const ch of channels) {
-      this.createWorker(ch.id, ChannelType.WHATSAPP);
+      const channelType = telegramChannelIds.has(ch.id)
+        ? ChannelType.TELEGRAM
+        : ChannelType.WHATSAPP;
+      this.createWorker(ch.id, channelType);
     }
   }
 
@@ -64,7 +78,7 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
       channelType === ChannelType.TELEGRAM ? CONCURRENCY_TELEGRAM : CONCURRENCY_WHATSAPP;
 
     const worker = new Worker<NotificationJobData>(
-      `notifications:${channelId}`,
+      `notifications-${channelId}`,
       (job) => this.processJob(job),
       {
         connection: this.queueService.getConnection(),
@@ -136,7 +150,7 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
         await this.baileysSessionService.sendMessage(channelId, recipient, message);
         await this.warmupService.incrementAndCheck(channelId);
       } else if (channelType === ChannelType.TELEGRAM) {
-        throw new NotImplementedException('Telegram se integrará en la Tarea 23');
+        await this.telegramSendService.sendMessage(channelId, recipient, message);
       } else {
         throw new Error(`channelType no soportado: ${channelType}`);
       }
@@ -152,6 +166,13 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
       });
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : String(err);
+
+      if (channelType === ChannelType.TELEGRAM && isTelegramRateLimitError(errorMessage)) {
+        const seconds = getTelegramRateLimitSeconds(errorMessage);
+        await this.queueService.addJob(channelId, { ...data }, { delay: seconds * 1000 });
+        return;
+      }
+
       await this.jobRepo.update({ id: jobId }, { status: JobStatus.FAILED, error: errorMessage });
       const reason: NotificationFailedReason =
         errorMessage.toLowerCase().includes('disconnect') ||

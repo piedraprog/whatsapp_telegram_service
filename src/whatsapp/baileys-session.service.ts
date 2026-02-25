@@ -75,6 +75,7 @@ export class BaileysSessionService implements OnModuleInit {
       if (update.qr) {
         this.registry.updateStatus(channelId, ChannelStatus.QR_PENDING);
         const expiresAt = new Date(Date.now() + QR_EXPIRATION_SEC * 1000);
+        this.registry.setQr(channelId, update.qr, expiresAt);
         this.eventEmitter.emit(CHANNEL_QR_EVENT, {
           channelId,
           companyId,
@@ -87,6 +88,7 @@ export class BaileysSessionService implements OnModuleInit {
         this.reconnectAttempts.delete(channelId);
         this.clearReconnectTimeout(channelId);
         this.clearHeartbeatInterval(channelId);
+        this.registry.clearQr(channelId);
         this.registry.updateStatus(channelId, ChannelStatus.CONNECTED);
         this.registry.updateHeartbeat(channelId);
         await this.channelRepo.update({ id: channelId }, { status: ChannelStatus.CONNECTED });

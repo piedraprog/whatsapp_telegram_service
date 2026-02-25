@@ -117,11 +117,11 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     };
   }
 
+  /** Solo notifica que hay QR disponible; el frontend obtiene el QR por GET /channels/:id/qr */
   @OnEvent('channel.qr')
-  handleQr(payload: ChannelQrEvent): void {
-    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.qr', {
-      qr: payload.qr,
-      expiresAt: payload.expiresAt,
+  handleQrAvailable(payload: ChannelQrEvent): void {
+    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.qr_available', {
+      channelId: payload.channelId,
     });
   }
 

@@ -7,4 +7,7 @@ export interface ChannelEntry {
   heartbeatAt: Date;
   companyId: string;
   channelId: string;
+  /** QR actual (si status es QR_PENDING); el frontend lo obtiene por GET /channels/:id/qr */
+  qr?: string;
+  qrExpiresAt?: Date;
 }

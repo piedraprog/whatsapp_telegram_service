@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Test API - WhatsApp Notification Service</title>
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; margin: 12px; font-size: 13px; }
+    h1 { font-size: 1.2rem; margin-bottom: 8px; }
+    h2 { font-size: 1rem; margin: 12px 0 6px; border-bottom: 1px solid #ccc; }
+    input, select, textarea { padding: 6px; margin: 2px 4px 2px 0; font-size: 12px; }
+    input[type="text"], input[type="number"] { width: 220px; }
+    button { padding: 6px 10px; margin-right: 4px; margin-bottom: 4px; cursor: pointer; }
+    .row { margin-bottom: 6px; }
+    #log { border: 1px solid #ccc; padding: 8px; height: 320px; overflow-y: auto; font-family: monospace; font-size: 11px; white-space: pre-wrap; }
+    .ok { color: green; }
+    .err { color: red; }
+    .section { margin-bottom: 16px; padding: 8px; background: #f8f8f8; border-radius: 4px; }
+    pre { margin: 4px 0; font-size: 11px; }
+    .ws-frontend-placeholder { padding: 12px; background: #f1f5f9; border: 1px dashed #94a3b8; border-radius: 4px; font-size: 12px; color: #64748b; }
+  </style>
+</head>
+<body>
+  <h1>Test API — WhatsApp Notification Service</h1>
+
+  <div class="section" style="background: #e8f4fd; border: 1px solid #b8d4e8;">
+    <h2>Flujo de prueba (WhatsApp)</h2>
+    <ol style="margin: 8px 0; padding-left: 20px;">
+      <li><strong>Obtener token</strong> — Project name debe ser un UUID. Pulsa "Obtener token".</li>
+      <li><strong>Conectar WS</strong> — Para recibir eventos (cuando hay QR nuevo, cuando se desconecta, etc.).</li>
+      <li><strong>Crear canal</strong> — Tipo WhatsApp. El <strong>Channel ID</strong> se rellena solo. Si WS está conectado, se hace auto-subscribe.</li>
+      <li><strong>QR</strong> — Se obtiene por <strong>GET /channels/:id/qr</strong>. El WS envía <code>channel.qr_available</code> cuando hay QR; entonces la página pide el QR por GET y lo muestra. O pulsa "Obtener QR (GET)" con el Channel ID. Escanéalo con WhatsApp → Dispositivos vinculados.</li>
+      <li>Si el canal se <strong>desconecta</strong>, el WS envía <code>channel.status</code> DISCONNECTED; hay que volver a escanear el QR o reconectar.</li>
+    </ol>
+  </div>
+
+  <div class="section" id="sectionFrontendView" style="background: #f0fdf4; border: 2px solid #22c55e;">
+    <h2 style="margin-top: 0;">QR WhatsApp — aquí se muestra el QR</h2>
+    <p style="margin: 0 0 8px 0; font-size: 13px;">
+      El <strong>QR se obtiene por GET</strong> <code>/channels/:id/qr</code>. El <strong>WebSocket</strong> avisa con <code>channel.qr_available</code> cuando hay QR nuevo (entonces pedimos el QR por GET) y con <code>channel.status</code> si se desconecta. Pasos: <a href="#section6">Conectar WS</a> → <a href="#section2">Crear canal</a> WhatsApp → el WS avisará; o pulsa <strong>Obtener QR</strong> con el Channel ID.
+    </p>
+    <p style="margin: 0 0 12px 0; font-size: 12px;">
+      <strong>Estado WS:</strong> <span id="wsStateText">No conectado</span>
+      <button type="button" id="btnWsInfo" style="margin-left: 8px; padding: 2px 8px;">Comprobar /ws-info</button>
+      <button type="button" id="btnTestQr" style="margin-left: 4px; padding: 2px 8px;">Test QR (probar recuadro)</button>
+      <button type="button" id="btnGetQr" style="margin-left: 4px; padding: 2px 8px;">Obtener QR (GET)</button>
+    </p>
+    <div style="display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;">
+      <div id="wsQrSlot" style="width: 260px; min-height: 260px; border: 2px solid #22c55e; border-radius: 8px; background: #dcfce7; display: flex; align-items: center; justify-content: center; padding: 8px;">
+        <div id="wsQrPlaceholder" style="text-align: center; color: #166534; font-size: 13px;">
+          Aquí aparecerá el QR.<br>Conecta WS y crea canal WhatsApp.
+        </div>
+        <img id="wsQrImage" alt="QR WhatsApp" style="display: none; width: 256px; height: 256px; border-radius: 4px;" />
+      </div>
+      <div style="flex: 1; min-width: 200px;">
+        <div id="wsQrMeta" style="font-size: 12px; color: #166534; margin-bottom: 8px;"></div>
+        <div id="wsQrErr" class="err" style="font-size: 12px;"></div>
+        <div id="wsChannelStatusBox" style="margin-top: 8px; padding: 8px; background: #fff; border-radius: 4px; border: 1px solid #86efac;">
+          <strong>Estado canal:</strong> <span id="wsChannelStatusText">—</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>1. Base URL y Token</h2>
+    <div class="row">
+      <label>Base URL:</label>
+      <input type="text" id="baseUrl" value="http://localhost:3500" />
+    </div>
+    <div class="row">
+      <label>Project name (UUID, para JWT):</label>
+      <input type="text" id="projectName" value="00000000-0000-4000-a000-000000000001" placeholder="Debe ser un UUID válido" style="width: 320px;" />
+      <button id="btnGetToken">Obtener token</button>
+    </div>
+    <div class="row">
+      <label>Token (Bearer):</label>
+      <input type="text" id="token" placeholder="Obtener con el botón anterior" style="width: 400px;" />
+    </div>
+  </div>
+
+  <div class="section" id="section2">
+    <h2>2. Canales</h2>
+    <div class="row">
+      <label>Tipo:</label>
+      <select id="channelType">
+        <option value="whatsapp">whatsapp</option>
+        <option value="telegram">telegram</option>
+      </select>
+      <label>Display name:</label>
+      <input type="text" id="channelDisplayName" placeholder="opcional" />
+    </div>
+    <div class="row" id="telegramFields" style="display: none;">
+      <label>Bot token:</label>
+      <input type="text" id="channelBotToken" placeholder="Telegram bot token" style="width: 280px;" />
+      <label>Bot username:</label>
+      <input type="text" id="channelBotUsername" placeholder="ej: mi_bot" />
+    </div>
+    <div class="row">
+      <button id="btnCreateChannel">Crear canal</button>
+      <button id="btnListChannels">Listar canales</button>
+    </div>
+    <div class="row">
+      <label>Channel ID (para status/delete/reconnect):</label>
+      <input type="text" id="channelId" placeholder="UUID del canal" style="width: 320px;" />
+      <button id="btnChannelStatus">Estado</button>
+      <button id="btnChannelReconnect">Reconectar</button>
+      <button id="btnChannelDelete">Eliminar</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>3. Notificaciones</h2>
+    <div class="row">
+      <label>Channel ID:</label>
+      <input type="text" id="notifChannelId" placeholder="UUID" />
+      <label>channelType:</label>
+      <select id="notifChannelType"><option value="whatsapp">whatsapp</option><option value="telegram">telegram</option></select>
+      <label>recipient:</label>
+      <input type="text" id="notifRecipient" placeholder="tel o externalId" />
+    </div>
+    <div class="row">
+      <label>Mensaje:</label>
+      <textarea id="notifMessage" rows="2" style="width: 400px;" placeholder="Texto o spintax {a|b}">Hola, prueba desde api_test</textarea>
+    </div>
+    <div class="row">
+      <button id="btnEnqueue">Encolar notificación</button>
+    </div>
+    <div class="row">
+      <label>Job ID (para consultar estado):</label>
+      <input type="text" id="jobId" placeholder="UUID del job" style="width: 320px;" />
+      <button id="btnJobStatus">Ver estado del job</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>4. Logs</h2>
+    <div class="row">
+      <label>Channel ID:</label>
+      <input type="text" id="logChannelId" />
+      <label>recipient:</label>
+      <input type="text" id="logRecipient" placeholder="ej: 573001234567" />
+      <label>level:</label>
+      <select id="logLevel"><option value="INFO">INFO</option><option value="WARN">WARN</option><option value="ERROR">ERROR</option><option value="DEBUG">DEBUG</option></select>
+    </div>
+    <div class="row">
+      <label>Mensaje:</label>
+      <input type="text" id="logMessage" placeholder="Mensaje de log" style="width: 300px;" />
+      <button id="btnSendLog">Enviar log</button>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>5. Telegram — Link de activación</h2>
+    <div class="row">
+      <label>Channel ID:</label>
+      <input type="text" id="actChannelId" />
+      <label>externalId:</label>
+      <input type="text" id="actExternalId" placeholder="ej: user-123" />
+      <button id="btnActivationLink">Generar link</button>
+    </div>
+  </div>
+
+  <div class="section" id="section6">
+    <h2>6. WebSocket</h2>
+    <div class="row">
+      <button id="btnWsConnect">Conectar WS</button>
+      <button id="btnWsDisconnect" disabled>Desconectar</button>
+      <label>Channel ID para suscribir:</label>
+      <input type="text" id="wsChannelId" placeholder="UUID" />
+      <button id="btnWsSubscribe" disabled>Subscribe</button>
+      <button id="btnWsUnsubscribe" disabled>Unsubscribe</button>
+      <button id="btnWsPing" disabled>Ping</button>
+    </div>
+  </div>
+
+  <h2>Log</h2>
+  <div id="log"></div>
+
+  <script>
+    const baseUrlEl = document.getElementById('baseUrl');
+    const projectNameEl = document.getElementById('projectName');
+    const tokenEl = document.getElementById('token');
+    const channelTypeEl = document.getElementById('channelType');
+    const telegramFieldsEl = document.getElementById('telegramFields');
+    const logEl = document.getElementById('log');
+
+    function baseUrl() {
+      return baseUrlEl.value.trim().replace(/\/$/, '');
+    }
+
+    function token() {
+      return tokenEl.value.trim();
+    }
+
+    function log(msg, isError = false) {
+      const time = new Date().toLocaleTimeString();
+      const div = document.createElement('div');
+      div.className = isError ? 'err' : 'ok';
+      div.textContent = `[${time}] ${msg}`;
+      logEl.appendChild(div);
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function logJson(label, obj) {
+      log(label + ' ' + JSON.stringify(obj, null, 2));
+    }
+
+    async function api(method, path, body = null) {
+      const url = baseUrl() + path;
+      const opts = {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+      };
+      if (token()) opts.headers['Authorization'] = 'Bearer ' + token();
+      if (body) opts.body = JSON.stringify(body);
+      const res = await fetch(url, opts);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        log('HTTP ' + res.status + ' ' + path + ' → ' + (json.message || json.data?.message || res.statusText), true);
+        return { error: true, ...json };
+      }
+      return json.data !== undefined ? json.data : json;
+    }
+
+    // ——— Token ———
+    document.getElementById('btnGetToken').addEventListener('click', async () => {
+      const projectName = projectNameEl.value.trim();
+      if (!projectName) { log('Indica project name', true); return; }
+      const res = await fetch(baseUrl() + '/auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectName }),
+      });
+      const json = await res.json().catch(() => ({}));
+      const inner = json.data;
+      const t = (inner && inner.data) || (typeof inner === 'string' ? inner : null) || json.apiKey || json.token;
+      if (t && typeof t === 'string') {
+        tokenEl.value = t;
+        log('Token obtenido (guardado en campo Token)');
+      } else {
+        log('No se recibió token: ' + JSON.stringify(json), true);
+      }
+    });
+
+    // ——— Canales ———
+    channelTypeEl.addEventListener('change', () => {
+      telegramFieldsEl.style.display = channelTypeEl.value === 'telegram' ? 'block' : 'none';
+    });
+
+    document.getElementById('btnCreateChannel').addEventListener('click', async () => {
+      const body = {
+        type: channelTypeEl.value,
+        displayName: document.getElementById('channelDisplayName').value.trim() || undefined,
+      };
+      if (body.type === 'telegram') {
+        body.botToken = document.getElementById('channelBotToken').value.trim();
+        body.botUsername = document.getElementById('channelBotUsername').value.trim();
+        if (!body.botToken || !body.botUsername) { log('Telegram: botToken y botUsername requeridos', true); return; }
+      }
+      const data = await api('POST', '/channels', body);
+      if (data.error) return;
+      const cid = data.channelId || data.id || '';
+      ['channelId', 'notifChannelId', 'logChannelId', 'actChannelId', 'wsChannelId'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = cid;
+      });
+      logJson('Canal creado', data);
+      if (socket && socket.connected && cid) {
+        socket.emit('subscribe', { channelId: cid });
+        log('Auto-subscribe al canal (para no perder el QR por WS)');
+      }
+    });
+
+    document.getElementById('btnListChannels').addEventListener('click', async () => {
+      const data = await api('GET', '/channels');
+      if (data && data.error) return;
+      logJson('Canales', Array.isArray(data) ? data : data);
+    });
+
+    document.getElementById('btnChannelStatus').addEventListener('click', async () => {
+      const id = document.getElementById('channelId').value.trim();
+      if (!id) { log('Indica Channel ID', true); return; }
+      const data = await api('GET', '/channels/' + id + '/status');
+      if (data && data.error) return;
+      logJson('Estado canal', data);
+    });
+
+    document.getElementById('btnChannelReconnect').addEventListener('click', async () => {
+      const id = document.getElementById('channelId').value.trim();
+      if (!id) { log('Indica Channel ID', true); return; }
+      const data = await api('POST', '/channels/' + id + '/reconnect');
+      if (data && data.error) return;
+      logJson('Reconnect', data);
+    });
+
+    document.getElementById('btnChannelDelete').addEventListener('click', async () => {
+      const id = document.getElementById('channelId').value.trim();
+      if (!id) { log('Indica Channel ID', true); return; }
+      const data = await api('DELETE', '/channels/' + id);
+      if (data && data.error) return;
+      log('Canal eliminado');
+    });
+
+    // ——— Notificaciones ———
+    document.getElementById('btnEnqueue').addEventListener('click', async () => {
+      const channelId = document.getElementById('notifChannelId').value.trim();
+      const channelType = document.getElementById('notifChannelType').value;
+      const recipient = document.getElementById('notifRecipient').value.trim();
+      const message = document.getElementById('notifMessage').value.trim();
+      if (!channelId || !recipient || !message) {
+        log('Faltan channelId, recipient o message', true);
+        return;
+      }
+      const data = await api('POST', '/notifications', {
+        channelId,
+        channelType,
+        recipient,
+        message,
+      });
+      if (data && data.error) return;
+      document.getElementById('jobId').value = data.jobId || data.id || '';
+      logJson('Job encolado', data);
+    });
+
+    document.getElementById('btnJobStatus').addEventListener('click', async () => {
+      const id = document.getElementById('jobId').value.trim();
+      if (!id) { log('Indica Job ID', true); return; }
+      const data = await api('GET', '/notifications/' + id + '/status');
+      if (data && data.error) return;
+      logJson('Estado job', data);
+    });
+
+    // ——— Logs ———
+    document.getElementById('btnSendLog').addEventListener('click', async () => {
+      const body = {
+        channelId: document.getElementById('logChannelId').value.trim(),
+        recipient: document.getElementById('logRecipient').value.trim(),
+        level: document.getElementById('logLevel').value,
+        message: document.getElementById('logMessage').value.trim(),
+      };
+      if (!body.channelId || !body.recipient || !body.message) {
+        log('Faltan channelId, recipient o message en log', true);
+        return;
+      }
+      const data = await api('POST', '/logs', body);
+      if (data && data.error) return;
+      logJson('Log encolado', data);
+    });
+
+    // ——— Telegram activation link ———
+    document.getElementById('btnActivationLink').addEventListener('click', async () => {
+      const body = {
+        channelId: document.getElementById('actChannelId').value.trim(),
+        externalId: document.getElementById('actExternalId').value.trim(),
+      };
+      if (!body.channelId || !body.externalId) {
+        log('Faltan channelId o externalId', true);
+        return;
+      }
+      const data = await api('POST', '/telegram/activation-link', body);
+      if (data && data.error) return;
+      logJson('Link de activación', data);
+    });
+
+    // ——— WebSocket ———
+    let socket = null;
+    const wsConnectBtn = document.getElementById('btnWsConnect');
+    const wsDisconnectBtn = document.getElementById('btnWsDisconnect');
+    const wsSubscribeBtn = document.getElementById('btnWsSubscribe');
+    const wsUnsubscribeBtn = document.getElementById('btnWsUnsubscribe');
+    const wsPingBtn = document.getElementById('btnWsPing');
+
+    function setWsState(text) {
+      const el = document.getElementById('wsStateText');
+      if (el) el.textContent = text;
+    }
+
+    function showQrInSlot(d) {
+      var placeholder = document.getElementById('wsQrPlaceholder');
+      var qrImage = document.getElementById('wsQrImage');
+      var qrMeta = document.getElementById('wsQrMeta');
+      var qrErr = document.getElementById('wsQrErr');
+      if (placeholder) placeholder.style.display = 'none';
+      if (qrImage) qrImage.style.display = 'none';
+      if (qrErr) qrErr.textContent = '';
+      if (!d) { if (qrErr) qrErr.textContent = 'Sin datos'; return; }
+      var qrStr = typeof d.qr === 'string' ? d.qr : (d.qr != null ? String(d.qr) : '');
+      if (qrMeta) {
+        qrMeta.textContent = [
+          d.channelId && 'channelId: ' + d.channelId,
+          d.expiresAt && 'expira: ' + (typeof d.expiresAt === 'string' ? d.expiresAt : new Date(d.expiresAt).toLocaleString()),
+        ].filter(Boolean).join(' · ');
+      }
+      function setQrImageSrc(url) {
+        if (qrImage) { qrImage.src = url; qrImage.style.display = 'block'; qrImage.alt = 'QR WhatsApp'; }
+      }
+      if (qrStr) {
+        var apiUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=256x256&data=' + encodeURIComponent(qrStr);
+        setQrImageSrc(apiUrl);
+      } else {
+        if (qrErr) qrErr.textContent = 'Evento channel.qr sin dato qr.';
+      }
+    }
+
+    async function fetchAndShowQr(channelId) {
+      var qrErrEl = document.getElementById('wsQrErr');
+      if (!channelId) { log('Indica Channel ID', true); return; }
+      if (qrErrEl) qrErrEl.textContent = '';
+      log('GET /channels/' + channelId + '/qr');
+      var data = await api('GET', '/channels/' + channelId + '/qr');
+      if (data && data.error) {
+        var msg = data.message || 'No hay QR disponible. Si en el servidor ves "connection errored", la conexión con WhatsApp falló antes de generar el QR: reintenta más tarde o revisa red/firewall.';
+        if (qrErrEl) qrErrEl.textContent = msg;
+        return;
+      }
+      if (data && data.qr) {
+        showQrInSlot({ qr: data.qr, expiresAt: data.expiresAt, channelId: channelId });
+        if (qrErrEl) qrErrEl.textContent = '';
+        log('QR obtenido por GET, mostrando en recuadro');
+      } else {
+        if (qrErrEl) qrErrEl.textContent = 'No hay QR (conectado, expirado o no WhatsApp).';
+        log('No hay QR', true);
+      }
+    }
+
+    document.getElementById('btnTestQr').addEventListener('click', () => {
+      showQrInSlot({ qr: 'test-qr-' + Date.now(), channelId: 'test', expiresAt: new Date().toISOString() });
+      log('Test QR: si ves un QR en el recuadro, la UI funciona.');
+    });
+
+    document.getElementById('btnGetQr').addEventListener('click', () => {
+      var cid = document.getElementById('wsChannelId').value.trim() || document.getElementById('channelId').value.trim();
+      fetchAndShowQr(cid);
+    });
+
+    document.getElementById('btnWsInfo').addEventListener('click', async () => {
+      const url = baseUrl() + '/ws-info';
+      log('GET ' + url + ' ...');
+      try {
+        const r = await fetch(url);
+        const j = await r.json().catch(() => ({}));
+        const d = j.data != null ? j.data : j;
+        logJson('ws-info', { status: r.status, ...j });
+        if (d.ok) setWsState('Servidor OK (ahora Conectar WS)');
+      } catch (e) {
+        log('Error ws-info: ' + e.message, true);
+      }
+    });
+
+    document.getElementById('btnWsConnect').addEventListener('click', () => {
+      const t = token();
+      if (!t) { log('Obtén un token antes de conectar WS', true); return; }
+      const url = baseUrl();
+      const wsUrl = url + '/ws';
+      log('Conectando a ' + wsUrl + ' (en Network: busca socket.io o WS)');
+      socket = io(wsUrl, {
+        auth: { token: t },
+        transports: ['polling', 'websocket'],
+      });
+      socket.on('connect', () => {
+        log('WS conectado');
+        setWsState('Conectado');
+        wsConnectBtn.disabled = true;
+        wsDisconnectBtn.disabled = false;
+        wsSubscribeBtn.disabled = false;
+        wsUnsubscribeBtn.disabled = false;
+        wsPingBtn.disabled = false;
+        var cid = document.getElementById('wsChannelId').value.trim();
+        if (cid) {
+          socket.emit('subscribe', { channelId: cid });
+          log('Auto-subscribe a ' + cid);
+          setWsState('Conectado · Suscrito a ' + cid.slice(0, 8) + '…');
+        }
+      });
+      socket.on('disconnect', (reason) => {
+        log('WS desconectado: ' + reason);
+        setWsState('No conectado');
+        wsConnectBtn.disabled = false;
+        wsDisconnectBtn.disabled = true;
+        wsSubscribeBtn.disabled = true;
+        wsUnsubscribeBtn.disabled = true;
+        wsPingBtn.disabled = true;
+      });
+      socket.on('error', (e) => log('WS error: ' + JSON.stringify(e), true));
+      socket.on('connect_error', (e) => log('WS connect_error: ' + e.message, true));
+      socket.on('channel.qr_available', (d) => {
+        log('WS channel.qr_available: hay QR, pidiendo GET /channels/' + (d?.channelId || '') + '/qr');
+        if (d && d.channelId) fetchAndShowQr(d.channelId);
+      });
+      socket.on('channel.status', (d) => {
+        logJson('WS channel.status', d);
+        const el = document.getElementById('wsChannelStatusText');
+        if (el && d) {
+          el.textContent = d.status != null ? d.status : JSON.stringify(d);
+          if (d.status === 'DISCONNECTED') el.textContent += ' — Escanea de nuevo el QR o reconecta.';
+        }
+      });
+      socket.on('notification.delivered', (d) => logJson('WS notification.delivered', d));
+      socket.on('notification.failed', (d) => logJson('WS notification.failed', d));
+      socket.on('channel.limit_reached', (d) => logJson('WS channel.limit_reached', d));
+      socket.on('telegram.recipient.activated', (d) => logJson('WS telegram.recipient.activated', d));
+      socket.on('channel.provider_switched', (d) => logJson('WS channel.provider_switched', d));
+      socket.on('pong', (d) => logJson('WS pong', d));
+      log('Conectando WS...');
+    });
+
+    document.getElementById('btnWsDisconnect').addEventListener('click', () => {
+      if (socket) { socket.disconnect(); socket = null; log('WS desconexión manual'); }
+    });
+
+    document.getElementById('btnWsSubscribe').addEventListener('click', () => {
+      const channelId = document.getElementById('wsChannelId').value.trim();
+      if (!channelId) { log('Indica Channel ID para subscribe', true); return; }
+      socket.emit('subscribe', { channelId });
+      log('WS subscribe ' + channelId);
+      setWsState('Conectado · Suscrito a ' + channelId.slice(0, 8) + '…');
+    });
+
+    document.getElementById('btnWsUnsubscribe').addEventListener('click', () => {
+      const channelId = document.getElementById('wsChannelId').value.trim();
+      if (!channelId) return;
+      socket.emit('unsubscribe', { channelId });
+      log('WS unsubscribe ' + channelId);
+    });
+
+    document.getElementById('btnWsPing').addEventListener('click', () => {
+      socket.emit('ping');
+      log('WS ping enviado');
+    });
+  </script>
+</body>
+</html>

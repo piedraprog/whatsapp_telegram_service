@@ -27,7 +27,7 @@ export class QueueService implements OnModuleDestroy {
     const existing = this.queues.get(channelId);
     if (existing) return existing;
 
-    const queue = new Queue(`notifications:${channelId}`, {
+    const queue = new Queue(`notifications-${channelId}`, {
       connection: this.getConnection(),
       defaultJobOptions: {
         removeOnComplete: true,
