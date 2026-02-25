@@ -1,0 +1,76 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Req,
+  UnauthorizedException,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import { ChannelsService } from './channels.service';
+import { CreateChannelDto } from './dto/create-channel.dto';
+
+interface JwtPayload {
+  sub?: string;
+  projectName?: string;
+}
+
+@Controller('channels')
+export class ChannelsController {
+  constructor(private readonly channelsService: ChannelsService) {}
+
+  private getCompanyId(req: Request): string {
+    const payload = (req as Request & { jwtPayload?: JwtPayload }).jwtPayload;
+    const companyId = payload?.sub ?? payload?.projectName;
+    if (!companyId) {
+      throw new UnauthorizedException('Token debe incluir sub o projectName');
+    }
+    return companyId;
+  }
+
+  @Post()
+  async create(
+    @Body() dto: CreateChannelDto,
+    @Req() req: Request,
+  ): Promise<{ channelId: string; status: string; message: string }> {
+    const companyId = this.getCompanyId(req);
+    return this.channelsService.create(dto, companyId);
+  }
+
+  @Get()
+  async list(@Req() req: Request): Promise<
+    Array<{
+      id: string;
+      displayName: string | null;
+      status: string;
+      phoneNumber: string | null;
+      createdAt: Date;
+    }>
+  > {
+    const companyId = this.getCompanyId(req);
+    return this.channelsService.list(companyId);
+  }
+
+  @Get(':id/status')
+  async getStatus(@Param('id') id: string, @Req() req: Request) {
+    const companyId = this.getCompanyId(req);
+    return this.channelsService.getStatus(id, companyId);
+  }
+
+  @Delete(':id')
+  async delete(@Param('id') id: string, @Req() req: Request): Promise<void> {
+    const companyId = this.getCompanyId(req);
+    await this.channelsService.delete(id, companyId);
+  }
+
+  @Post(':id/reconnect')
+  async reconnect(
+    @Param('id') id: string,
+    @Req() req: Request,
+  ): Promise<{ channelId: string; status: string }> {
+    const companyId = this.getCompanyId(req);
+    return this.channelsService.reconnect(id, companyId);
+  }
+}

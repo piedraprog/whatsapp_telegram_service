@@ -1,19 +1,23 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ApiKeyGuard } from './auth/api-key.guard';
 import { AuthModule } from './auth/auth.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import configuration from './config/configuration';
 import { envValidationSchema } from './config/env.validation';
+import { ChannelsModule } from './channels/channels.module';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
+import { WhatsappModule } from './whatsapp/whatsapp.module';
 
 const nodeEnv = process.env.NODE_ENV || 'development';
 
 @Module({
   imports: [
+    EventEmitterModule.forRoot(),
     ConfigModule.forRoot({
       isGlobal: true,
       load: [configuration],
@@ -25,6 +29,8 @@ const nodeEnv = process.env.NODE_ENV || 'development';
     DatabaseModule,
     HealthModule,
     AuthModule,
+    WhatsappModule,
+    ChannelsModule,
   ],
   controllers: [AppController],
   providers: [{ provide: APP_GUARD, useClass: ApiKeyGuard }, AppService],
