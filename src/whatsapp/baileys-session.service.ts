@@ -12,8 +12,11 @@ import { ChannelAuthState } from '../database/entities/channel-auth-state.entity
 import { ChannelStatus } from '../database/enums/channel-status.enum';
 import { ChannelRegistry } from './channel-registry.service';
 import { usePostgresAuthState } from './baileys-auth-state';
+import { randomDelay, simulateTyping } from './anti-ban.util';
+import { HeartbeatService } from './heartbeat.service';
 
 const QR_EXPIRATION_SEC = 20;
+const HEARTBEAT_INTERVAL_MS = 30_000;
 const RECONNECT_DELAYS_MS = [2000, 4000, 8000, 16000, 32000];
 const MAX_RECONNECT_ATTEMPTS = 5;
 
@@ -24,6 +27,7 @@ export const CHANNEL_STATUS_EVENT = 'channel.status';
 export class BaileysSessionService implements OnModuleInit {
   private reconnectAttempts = new Map<string, number>();
   private reconnectTimeouts = new Map<string, NodeJS.Timeout>();
+  private heartbeatIntervals = new Map<string, NodeJS.Timeout>();
 
   constructor(
     private readonly registry: ChannelRegistry,
@@ -32,6 +36,7 @@ export class BaileysSessionService implements OnModuleInit {
     @InjectRepository(ChannelAuthState)
     private readonly authStateRepo: Repository<ChannelAuthState>,
     private readonly eventEmitter: EventEmitter2,
+    private readonly heartbeatService: HeartbeatService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -81,9 +86,11 @@ export class BaileysSessionService implements OnModuleInit {
       if (update.connection === 'open') {
         this.reconnectAttempts.delete(channelId);
         this.clearReconnectTimeout(channelId);
+        this.clearHeartbeatInterval(channelId);
         this.registry.updateStatus(channelId, ChannelStatus.CONNECTED);
         this.registry.updateHeartbeat(channelId);
         await this.channelRepo.update({ id: channelId }, { status: ChannelStatus.CONNECTED });
+        this.startHeartbeat(channelId);
         const channel = await this.channelRepo.findOne({
           where: { id: channelId },
           select: ['phoneNumber'],
@@ -97,6 +104,7 @@ export class BaileysSessionService implements OnModuleInit {
       }
 
       if (update.connection === 'close') {
+        this.clearHeartbeatInterval(channelId);
         const code = update.lastDisconnect?.error
           ? getCodeFromWSError(update.lastDisconnect.error)
           : undefined;
@@ -171,6 +179,22 @@ export class BaileysSessionService implements OnModuleInit {
     }
   }
 
+  private startHeartbeat(channelId: string): void {
+    this.clearHeartbeatInterval(channelId);
+    const interval = setInterval(() => {
+      this.heartbeatService.beat(channelId).catch(() => {});
+    }, HEARTBEAT_INTERVAL_MS);
+    this.heartbeatIntervals.set(channelId, interval);
+  }
+
+  private clearHeartbeatInterval(channelId: string): void {
+    const interval = this.heartbeatIntervals.get(channelId);
+    if (interval) {
+      clearInterval(interval);
+      this.heartbeatIntervals.delete(channelId);
+    }
+  }
+
   async sendMessage(channelId: string, recipient: string, message: string): Promise<unknown> {
     const entry = this.registry.get(channelId);
     if (!entry || entry.status !== ChannelStatus.CONNECTED) {
@@ -178,6 +202,12 @@ export class BaileysSessionService implements OnModuleInit {
     }
 
     const jid = recipient.includes('@') ? recipient : `${recipient}@s.whatsapp.net`;
+
+    const delayMs = randomDelay(3000, 8000);
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
+
+    await simulateTyping(entry.socket, jid);
+
     return entry.socket.sendMessage(jid, { text: message });
   }
 
@@ -185,6 +215,7 @@ export class BaileysSessionService implements OnModuleInit {
     const entry = this.registry.get(channelId);
     if (!entry) return;
 
+    this.clearHeartbeatInterval(channelId);
     this.clearReconnectTimeout(channelId);
     this.reconnectAttempts.delete(channelId);
 

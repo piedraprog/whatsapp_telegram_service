@@ -20,7 +20,11 @@ export interface NotificationDeliveredEvent {
   deliveredAt: Date;
 }
 
-export type NotificationFailedReason = 'EXPIRED' | 'SEND_ERROR' | 'CHANNEL_DISCONNECTED';
+export type NotificationFailedReason =
+  | 'EXPIRED'
+  | 'SEND_ERROR'
+  | 'CHANNEL_DISCONNECTED'
+  | 'RATE_LIMITED';
 
 export interface NotificationFailedEvent {
   channelId: string;

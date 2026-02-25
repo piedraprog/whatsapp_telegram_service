@@ -1,0 +1,46 @@
+import { Inject, Injectable, forwardRef } from '@nestjs/common';
+import { Interval } from '@nestjs/schedule';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { QueueService } from '../queue/queue.service';
+import { ChannelStatus } from '../database/enums/channel-status.enum';
+import { ChannelRegistry } from './channel-registry.service';
+import { BaileysSessionService } from './baileys-session.service';
+import { CHANNEL_STATUS_EVENT } from './baileys-session.service';
+
+const HEARTBEAT_TTL_SEC = 60;
+const CHECK_INTERVAL_MS = 45_000;
+
+@Injectable()
+export class HeartbeatService {
+  constructor(
+    private readonly queueService: QueueService,
+    private readonly channelRegistry: ChannelRegistry,
+    @Inject(forwardRef(() => BaileysSessionService))
+    private readonly baileysSessionService: BaileysSessionService,
+    private readonly eventEmitter: EventEmitter2,
+  ) {}
+
+  async beat(channelId: string): Promise<void> {
+    const redis = this.queueService.getConnection();
+    await redis.setex(`heartbeat:${channelId}`, HEARTBEAT_TTL_SEC, Date.now().toString());
+    this.channelRegistry.updateHeartbeat(channelId);
+  }
+
+  @Interval(CHECK_INTERVAL_MS)
+  async checkDeadChannels(): Promise<void> {
+    const redis = this.queueService.getConnection();
+    const activeChannels = this.channelRegistry.getByStatus(ChannelStatus.CONNECTED);
+    for (const entry of activeChannels) {
+      const key = `heartbeat:${entry.channelId}`;
+      const alive = await redis.exists(key);
+      if (!alive) {
+        this.eventEmitter.emit(CHANNEL_STATUS_EVENT, {
+          channelId: entry.channelId,
+          companyId: entry.companyId,
+          status: 'DISCONNECTED',
+        });
+        await this.baileysSessionService.reconnect(entry.channelId);
+      }
+    }
+  }
+}

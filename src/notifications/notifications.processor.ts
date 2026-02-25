@@ -9,6 +9,8 @@ import { Channel } from '../database/entities/channel.entity';
 import { NotificationJob } from '../database/entities/notification-job.entity';
 import { resolveSpintax } from '../common/spintax.util';
 import { BaileysSessionService } from '../whatsapp/baileys-session.service';
+import { RateLimiterService } from '../whatsapp/rate-limiter.service';
+import { WarmupService } from '../whatsapp/warmup.service';
 import { QueueService } from '../queue/queue.service';
 import type { NotificationFailedReason } from '../gateway/events/event-payloads';
 
@@ -38,6 +40,8 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
     private readonly jobRepo: Repository<NotificationJob>,
     private readonly queueService: QueueService,
     private readonly baileysSessionService: BaileysSessionService,
+    private readonly warmupService: WarmupService,
+    private readonly rateLimiterService: RateLimiterService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
@@ -108,7 +112,29 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
 
     try {
       if (channelType === ChannelType.WHATSAPP) {
+        const channel = await this.channelRepo.findOne({ where: { id: channelId } });
+        if (!channel || !this.warmupService.canSend(channel)) {
+          this.eventEmitter.emit('channel.limit_reached', { channelId, companyId });
+          await this.jobRepo.update({ id: jobId }, { status: JobStatus.QUEUED });
+          await this.queueService.addJob(channelId, { ...data }, { delay: 60 * 60 * 1000 });
+          return;
+        }
+        const canSendRate = await this.rateLimiterService.canSendTo(channelId, recipient);
+        if (!canSendRate) {
+          const errorMsg = 'Rate limit: máximo 2 mensajes por destinatario por día';
+          await this.jobRepo.update({ id: jobId }, { status: JobStatus.FAILED, error: errorMsg });
+          this.eventEmitter.emit(NOTIFICATION_FAILED_EVENT, {
+            channelId,
+            companyId,
+            jobId,
+            recipient,
+            error: errorMsg,
+            reason: 'RATE_LIMITED' as NotificationFailedReason,
+          });
+          return;
+        }
         await this.baileysSessionService.sendMessage(channelId, recipient, message);
+        await this.warmupService.incrementAndCheck(channelId);
       } else if (channelType === ChannelType.TELEGRAM) {
         throw new NotImplementedException('Telegram se integrará en la Tarea 23');
       } else {

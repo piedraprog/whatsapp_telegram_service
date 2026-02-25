@@ -1,0 +1,12 @@
+node_modules
+dist
+.git
+.env
+.env.*
+*.md
+.vscode
+.agent
+coverage
+test
+*.spec.ts
+.husky

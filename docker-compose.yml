@@ -1,20 +1,39 @@
 version: '3.8'
 
 services:
+  app:
+    build: .
+    ports: ['3000:3000']
+    env_file: .env
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+    healthcheck:
+      test: ['CMD', 'wget', '--spider', 'http://localhost:3000/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - whatsapp-network
+
   postgres:
-    image: postgres:15-alpine
+    image: postgres:16-alpine
     container_name: whatsapp-notification-postgres
     restart: "no"  # No se reinicia automáticamente
     environment:
       POSTGRES_DB: whatsapp_notifications
       POSTGRES_USER: whatsapp_user
       POSTGRES_PASSWORD: whatsapp_password
-
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
       - whatsapp-network
 

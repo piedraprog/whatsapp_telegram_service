@@ -90,4 +90,8 @@ export class NotificationsService {
       expiresAt: expiresAt.toISOString(),
     };
   }
+
+  async getJobStatus(jobId: string): Promise<NotificationJob | null> {
+    return this.jobRepo.findOne({ where: { id: jobId } });
+  }
 }
