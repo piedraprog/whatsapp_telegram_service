@@ -84,10 +84,15 @@ export class BaileysSessionService implements OnModuleInit {
         this.registry.updateStatus(channelId, ChannelStatus.CONNECTED);
         this.registry.updateHeartbeat(channelId);
         await this.channelRepo.update({ id: channelId }, { status: ChannelStatus.CONNECTED });
+        const channel = await this.channelRepo.findOne({
+          where: { id: channelId },
+          select: ['phoneNumber'],
+        });
         this.eventEmitter.emit(CHANNEL_STATUS_EVENT, {
           channelId,
           companyId,
           status: ChannelStatus.CONNECTED,
+          phoneNumber: channel?.phoneNumber ?? undefined,
         });
       }
 
@@ -98,10 +103,15 @@ export class BaileysSessionService implements OnModuleInit {
 
         this.registry.updateStatus(channelId, ChannelStatus.DISCONNECTED);
         await this.channelRepo.update({ id: channelId }, { status: ChannelStatus.DISCONNECTED });
+        const channel = await this.channelRepo.findOne({
+          where: { id: channelId },
+          select: ['phoneNumber'],
+        });
         this.eventEmitter.emit(CHANNEL_STATUS_EVENT, {
           channelId,
           companyId,
           status: ChannelStatus.DISCONNECTED,
+          phoneNumber: channel?.phoneNumber ?? undefined,
         });
 
         if (code === DisconnectReason.loggedOut) {

@@ -1,0 +1,170 @@
+import {
+  OnGatewayConnection,
+  OnGatewayDisconnect,
+  WebSocketGateway,
+  WebSocketServer,
+  SubscribeMessage,
+  MessageBody,
+  ConnectedSocket,
+} from '@nestjs/websockets';
+import { OnEvent } from '@nestjs/event-emitter';
+import { JwtService } from '@nestjs/jwt';
+import { Server } from 'socket.io';
+import type { Socket } from 'socket.io';
+import type { ChannelQrEvent } from './events/event-payloads';
+import type {
+  ChannelStatusEvent,
+  NotificationDeliveredEvent,
+  NotificationFailedEvent,
+} from './events/event-payloads';
+
+const WS_UNAUTHORIZED = 4401;
+const CHANNEL_ROOM_PREFIX = 'channel:';
+
+@WebSocketGateway({
+  cors: { origin: '*' },
+  namespace: '/ws',
+})
+export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
+  @WebSocketServer()
+  server!: Server;
+
+  /** channelId → Set of socket ids subscribed to that channel */
+  private readonly subscriptions = new Map<string, Set<string>>();
+
+  constructor(private readonly jwtService: JwtService) {}
+
+  handleConnection(client: Socket): void {
+    const token = this.getTokenFromHandshake(client);
+    if (!token) {
+      this.rejectConnection(client, 'Missing token');
+      return;
+    }
+
+    try {
+      this.jwtService.verify(token, { algorithms: ['HS384'] });
+    } catch {
+      this.rejectConnection(client, 'Invalid or expired token');
+      return;
+    }
+  }
+
+  handleDisconnect(client: Socket): void {
+    for (const socketIds of this.subscriptions.values()) {
+      socketIds.delete(client.id);
+    }
+  }
+
+  private getTokenFromHandshake(client: Socket): string | null {
+    const auth = client.handshake.auth as { token?: string };
+    if (auth?.token && typeof auth.token === 'string') {
+      return auth.token;
+    }
+    const authHeader = client.handshake.headers?.authorization;
+    if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+      return authHeader.slice(7);
+    }
+    return null;
+  }
+
+  private rejectConnection(client: Socket, message: string): void {
+    client.emit('error', { code: WS_UNAUTHORIZED, message });
+    client.disconnect(true);
+  }
+
+  private roomForChannel(channelId: string): string {
+    return `${CHANNEL_ROOM_PREFIX}${channelId}`;
+  }
+
+  @SubscribeMessage('subscribe')
+  handleSubscribe(
+    @MessageBody() payload: { channelId: string },
+    @ConnectedSocket() client: Socket,
+  ): void {
+    const channelId = payload?.channelId;
+    if (typeof channelId !== 'string' || !channelId) return;
+    const room = this.roomForChannel(channelId);
+    client.join(room);
+    let set = this.subscriptions.get(channelId);
+    if (!set) {
+      set = new Set<string>();
+      this.subscriptions.set(channelId, set);
+    }
+    set.add(client.id);
+  }
+
+  @SubscribeMessage('unsubscribe')
+  handleUnsubscribe(
+    @MessageBody() payload: { channelId: string },
+    @ConnectedSocket() client: Socket,
+  ): void {
+    const channelId = payload?.channelId;
+    if (typeof channelId !== 'string' || !channelId) return;
+    const room = this.roomForChannel(channelId);
+    client.leave(room);
+    const set = this.subscriptions.get(channelId);
+    if (set) {
+      set.delete(client.id);
+      if (set.size === 0) this.subscriptions.delete(channelId);
+    }
+  }
+
+  @SubscribeMessage('ping')
+  handlePing(@ConnectedSocket() client: Socket): { event: string; data: { timestamp: string } } {
+    return {
+      event: 'pong',
+      data: { timestamp: new Date().toISOString() },
+    };
+  }
+
+  @OnEvent('channel.qr')
+  handleQr(payload: ChannelQrEvent): void {
+    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.qr', {
+      qr: payload.qr,
+      expiresAt: payload.expiresAt,
+    });
+  }
+
+  @OnEvent('channel.status')
+  handleChannelStatus(payload: ChannelStatusEvent): void {
+    const data: Record<string, unknown> = {
+      status: payload.status,
+    };
+    if (payload.phoneNumber != null) data.phoneNumber = payload.phoneNumber;
+    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.status', data);
+  }
+
+  @OnEvent('notification.delivered')
+  handleNotificationDelivered(payload: NotificationDeliveredEvent): void {
+    this.server.to(this.roomForChannel(payload.channelId)).emit('notification.delivered', {
+      jobId: payload.jobId,
+      recipient: payload.recipient,
+      deliveredAt: payload.deliveredAt,
+    });
+  }
+
+  @OnEvent('notification.failed')
+  handleNotificationFailed(payload: NotificationFailedEvent): void {
+    this.server.to(this.roomForChannel(payload.channelId)).emit('notification.failed', {
+      jobId: payload.jobId,
+      recipient: payload.recipient,
+      error: payload.error,
+      reason: payload.reason,
+    });
+  }
+
+  @OnEvent('channel.limit_reached')
+  handleLimitReached(payload: { channelId: string }): void {
+    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.limit_reached', {});
+  }
+
+  @OnEvent('telegram.recipient.activated')
+  handleTelegramRecipientActivated(payload: { channelId: string }): void {
+    this.server.to(this.roomForChannel(payload.channelId)).emit('telegram.recipient.activated', {});
+  }
+
+  @OnEvent('channel.provider_switched')
+  handleProviderSwitched(payload: { channelId: string }): void {
+    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.provider_switched', {});
+  }
+}

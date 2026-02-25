@@ -1,0 +1,32 @@
+export interface ChannelQrEvent {
+  channelId: string;
+  companyId: string;
+  qr: string;
+  expiresAt: Date;
+}
+
+export interface ChannelStatusEvent {
+  channelId: string;
+  companyId: string;
+  status: string; // CONNECTED | DISCONNECTED | QR_PENDING
+  phoneNumber?: string;
+}
+
+export interface NotificationDeliveredEvent {
+  channelId: string;
+  companyId: string;
+  jobId: string;
+  recipient: string;
+  deliveredAt: Date;
+}
+
+export type NotificationFailedReason = 'EXPIRED' | 'SEND_ERROR' | 'CHANNEL_DISCONNECTED';
+
+export interface NotificationFailedEvent {
+  channelId: string;
+  companyId: string;
+  jobId: string;
+  recipient: string;
+  error: string;
+  reason: NotificationFailedReason;
+}

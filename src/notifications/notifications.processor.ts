@@ -10,6 +10,7 @@ import { NotificationJob } from '../database/entities/notification-job.entity';
 import { resolveSpintax } from '../common/spintax.util';
 import { BaileysSessionService } from '../whatsapp/baileys-session.service';
 import { QueueService } from '../queue/queue.service';
+import type { NotificationFailedReason } from '../gateway/events/event-payloads';
 
 export const NOTIFICATION_DELIVERED_EVENT = 'notification.delivered';
 export const NOTIFICATION_FAILED_EVENT = 'notification.failed';
@@ -82,12 +83,21 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
     const data = job.data;
     const { jobId, channelId, channelType, recipient } = data;
 
+    const jobEntity = await this.jobRepo.findOne({
+      where: { id: jobId },
+      select: ['companyId'],
+    });
+    const companyId = jobEntity?.companyId ?? '';
+
     if (new Date() > new Date(data.expiresAt)) {
       await this.jobRepo.update({ id: jobId }, { status: JobStatus.EXPIRED });
       this.eventEmitter.emit(NOTIFICATION_FAILED_EVENT, {
-        jobId,
         channelId,
-        reason: 'EXPIRED',
+        companyId,
+        jobId,
+        recipient,
+        error: 'Job expired',
+        reason: 'EXPIRED' as NotificationFailedReason,
       });
       return;
     }
@@ -108,17 +118,27 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
       const now = new Date();
       await this.jobRepo.update({ id: jobId }, { status: JobStatus.DELIVERED, deliveredAt: now });
       this.eventEmitter.emit(NOTIFICATION_DELIVERED_EVENT, {
-        jobId,
         channelId,
+        companyId,
+        jobId,
+        recipient,
         deliveredAt: now,
       });
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : String(err);
       await this.jobRepo.update({ id: jobId }, { status: JobStatus.FAILED, error: errorMessage });
+      const reason: NotificationFailedReason =
+        errorMessage.toLowerCase().includes('disconnect') ||
+        errorMessage.toLowerCase().includes('no disponible')
+          ? 'CHANNEL_DISCONNECTED'
+          : 'SEND_ERROR';
       this.eventEmitter.emit(NOTIFICATION_FAILED_EVENT, {
-        jobId,
         channelId,
-        reason: errorMessage,
+        companyId,
+        jobId,
+        recipient,
+        error: errorMessage,
+        reason,
       });
       throw err;
     }

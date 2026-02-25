@@ -10,6 +10,7 @@ import configuration from './config/configuration';
 import { envValidationSchema } from './config/env.validation';
 import { ChannelsModule } from './channels/channels.module';
 import { DatabaseModule } from './database/database.module';
+import { GatewayModule } from './gateway/gateway.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { QueueModule } from './queue/queue.module';
 import { HealthModule } from './health/health.module';
@@ -33,6 +34,7 @@ const nodeEnv = process.env.NODE_ENV || 'development';
     AuthModule,
     WhatsappModule,
     ChannelsModule,
+    GatewayModule,
     QueueModule,
     NotificationsModule,
   ],
