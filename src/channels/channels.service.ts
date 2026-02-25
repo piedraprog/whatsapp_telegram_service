@@ -8,6 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Channel } from '../database/entities/channel.entity';
 import { ChannelStatus } from '../database/enums/channel-status.enum';
+import { NotificationsProcessorService } from '../notifications/notifications.processor';
 import { BaileysSessionService } from '../whatsapp/baileys-session.service';
 import { ChannelRegistry } from '../whatsapp/channel-registry.service';
 import type { CreateChannelDto } from './dto/create-channel.dto';
@@ -20,6 +21,7 @@ export class ChannelsService {
     private readonly channelRepo: Repository<Channel>,
     private readonly registry: ChannelRegistry,
     private readonly baileysSessionService: BaileysSessionService,
+    private readonly notificationsProcessor: NotificationsProcessorService,
   ) {}
 
   private ensureOwnership(channel: Channel, companyId: string): void {
@@ -114,6 +116,7 @@ export class ChannelsService {
     }
     this.ensureOwnership(channel, companyId);
 
+    await this.notificationsProcessor.removeWorker(channelId);
     await this.baileysSessionService.destroySession(channelId);
     await this.channelRepo.remove(channel);
   }

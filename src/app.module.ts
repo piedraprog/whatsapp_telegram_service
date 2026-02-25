@@ -10,6 +10,8 @@ import configuration from './config/configuration';
 import { envValidationSchema } from './config/env.validation';
 import { ChannelsModule } from './channels/channels.module';
 import { DatabaseModule } from './database/database.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { QueueModule } from './queue/queue.module';
 import { HealthModule } from './health/health.module';
 import { WhatsappModule } from './whatsapp/whatsapp.module';
 
@@ -31,6 +33,8 @@ const nodeEnv = process.env.NODE_ENV || 'development';
     AuthModule,
     WhatsappModule,
     ChannelsModule,
+    QueueModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [{ provide: APP_GUARD, useClass: ApiKeyGuard }, AppService],

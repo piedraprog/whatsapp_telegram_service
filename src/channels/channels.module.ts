@@ -1,12 +1,17 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Channel } from '../database/entities/channel.entity';
+import { NotificationsModule } from '../notifications/notifications.module';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
 import { ChannelsController } from './channels.controller';
 import { ChannelsService } from './channels.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Channel]), WhatsappModule],
+  imports: [
+    TypeOrmModule.forFeature([Channel]),
+    WhatsappModule,
+    forwardRef(() => NotificationsModule),
+  ],
   controllers: [ChannelsController],
   providers: [ChannelsService],
   exports: [ChannelsService],
