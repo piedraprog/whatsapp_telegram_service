@@ -14,6 +14,7 @@ import { BaileysSessionService } from '../whatsapp/baileys-session.service';
 import { ChannelRegistry } from '../whatsapp/channel-registry.service';
 import type { CreateChannelDto } from './dto/create-channel.dto';
 import type { ChannelStatusDto } from './dto/channel-status.dto';
+import type { RequestPairingCodeDto } from './dto/request-pairing-code.dto';
 
 @Injectable()
 export class ChannelsService {
@@ -112,6 +113,23 @@ export class ChannelsService {
     return this.registry.getQr(channelId);
   }
 
+  async requestPairingCode(
+    channelId: string,
+    companyId: string,
+    dto: RequestPairingCodeDto,
+  ): Promise<{ pairingCode: string }> {
+    const channel = await this.channelRepo.findOne({ where: { id: channelId } });
+    if (!channel) {
+      throw new NotFoundException('Canal no encontrado');
+    }
+    this.ensureOwnership(channel, companyId);
+    const pairingCode = await this.baileysSessionService.requestPairingCode(
+      channelId,
+      dto.phoneNumber,
+    );
+    return { pairingCode };
+  }
+
   async getStatus(channelId: string, companyId: string): Promise<ChannelStatusDto> {
     const channel = await this.channelRepo.findOne({ where: { id: channelId } });
     if (!channel) {
@@ -156,6 +174,34 @@ export class ChannelsService {
       await this.baileysSessionService.destroySession(channelId);
       await this.channelRepo.remove(channel);
     }
+  }
+
+  /**
+   * Desvincula el canal WhatsApp (cierra sesión y borra credenciales) y vuelve a
+   * pedir QR/código de vinculación en el mismo canal. Solo aplica a canales WhatsApp.
+   */
+  async unpair(
+    channelId: string,
+    companyId: string,
+  ): Promise<{ channelId: string; status: string }> {
+    const channel = await this.channelRepo.findOne({ where: { id: channelId } });
+    if (!channel) {
+      throw new NotFoundException('Canal no encontrado');
+    }
+    this.ensureOwnership(channel, companyId);
+
+    const isTelegram = await this.telegramChannelService.isTelegramChannel(channelId);
+    if (isTelegram) {
+      throw new BadRequestException('Unpair solo aplica a canales WhatsApp');
+    }
+
+    await this.baileysSessionService.destroySession(channelId);
+    await this.baileysSessionService.initSession(channelId, companyId);
+
+    return {
+      channelId,
+      status: ChannelStatus.CONNECTING,
+    };
   }
 
   async reconnect(

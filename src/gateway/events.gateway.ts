@@ -11,8 +11,9 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
 import { Server } from 'socket.io';
 import type { Socket } from 'socket.io';
-import type { ChannelQrEvent } from './events/event-payloads';
 import type {
+  ChannelPairingCodeEvent,
+  ChannelQrEvent,
   ChannelStatusEvent,
   NotificationDeliveredEvent,
   NotificationFailedEvent,
@@ -122,6 +123,15 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   handleQrAvailable(payload: ChannelQrEvent): void {
     this.server.to(this.roomForChannel(payload.channelId)).emit('channel.qr_available', {
       channelId: payload.channelId,
+    });
+  }
+
+  /** Código de vinculación generado (también devuelto en POST /channels/:id/pairing-code) */
+  @OnEvent('channel.pairing_code')
+  handlePairingCode(payload: ChannelPairingCodeEvent): void {
+    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.pairing_code', {
+      channelId: payload.channelId,
+      pairingCode: payload.pairingCode,
     });
   }
 

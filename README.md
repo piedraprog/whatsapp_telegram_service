@@ -198,6 +198,13 @@ Si tienes problemas o preguntas:
 2. Crea un nuevo issue con detalles del problema
 3. Contacta al equipo de desarrollo
 
+## WhatsApp / Baileys
+
+- Se usa **@whiskeysockets/baileys@6.6.0** con configuración mínima (solo `auth` y `printQRInTerminal`), alineada con [BuilderBot Baileys Provider](https://github.com/leifermendez/builderbot-openai-assistants) y los ejemplos oficiales.
+- Tras escanear el QR, WhatsApp cierra la conexión con código **515 (restart required)**; la API reconecta automáticamente en ~1 s.
+- Si ves **405 / Connection Failure** antes de que aparezca el QR, es un problema conocido del handshake ([WhiskeySockets/Baileys#2370](https://github.com/WhiskeySockets/Baileys/issues/2370)). Prueba otra red o pairing por código.
+- **Alternativas** si Baileys no es viable: [whatsapp-web.js](https://github.com/pedroslopez/whatsapp-web.js) (Puppeteer), [BuilderBot](https://github.com/codigoencasa/builderbot) como sidecar, o la API oficial de WhatsApp Business.
+
 ---
 
 **Nota**: Este servicio usa Baileys, una librería no oficial de WhatsApp. Usa con responsabilidad y respeta los términos de servicio de WhatsApp.

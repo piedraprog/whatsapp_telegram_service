@@ -12,6 +12,7 @@ import {
 import type { Request } from 'express';
 import { ChannelsService } from './channels.service';
 import { CreateChannelDto } from './dto/create-channel.dto';
+import { RequestPairingCodeDto } from './dto/request-pairing-code.dto';
 
 interface JwtPayload {
   sub?: string;
@@ -72,6 +73,16 @@ export class ChannelsController {
     };
   }
 
+  @Post(':id/pairing-code')
+  async requestPairingCode(
+    @Param('id') id: string,
+    @Body() dto: RequestPairingCodeDto,
+    @Req() req: Request,
+  ): Promise<{ pairingCode: string }> {
+    const companyId = this.getCompanyId(req);
+    return this.channelsService.requestPairingCode(id, companyId, dto);
+  }
+
   @Get(':id/status')
   async getStatus(@Param('id') id: string, @Req() req: Request) {
     const companyId = this.getCompanyId(req);
@@ -82,6 +93,15 @@ export class ChannelsController {
   async delete(@Param('id') id: string, @Req() req: Request): Promise<void> {
     const companyId = this.getCompanyId(req);
     await this.channelsService.delete(id, companyId);
+  }
+
+  @Post(':id/unpair')
+  async unpair(
+    @Param('id') id: string,
+    @Req() req: Request,
+  ): Promise<{ channelId: string; status: string }> {
+    const companyId = this.getCompanyId(req);
+    return this.channelsService.unpair(id, companyId);
   }
 
   @Post(':id/reconnect')

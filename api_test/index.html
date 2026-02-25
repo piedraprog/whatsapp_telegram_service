@@ -32,6 +32,7 @@
       <li><strong>Conectar WS</strong> — Para recibir eventos (cuando hay QR nuevo, cuando se desconecta, etc.).</li>
       <li><strong>Crear canal</strong> — Tipo WhatsApp. El <strong>Channel ID</strong> se rellena solo. Si WS está conectado, se hace auto-subscribe.</li>
       <li><strong>QR</strong> — Se obtiene por <strong>GET /channels/:id/qr</strong>. El WS envía <code>channel.qr_available</code> cuando hay QR; entonces la página pide el QR por GET y lo muestra. O pulsa "Obtener QR (GET)" con el Channel ID. Escanéalo con WhatsApp → Dispositivos vinculados.</li>
+      <li><strong>Código de vinculación</strong> — Alternativa al QR: indica el número (con código de país), pulsa "Obtener código" y introduce el código en WhatsApp → Dispositivos vinculados → Vincular con número de teléfono.</li>
       <li>Si el canal se <strong>desconecta</strong>, el WS envía <code>channel.status</code> DISCONNECTED; hay que volver a escanear el QR o reconectar.</li>
     </ol>
   </div>
@@ -59,6 +60,16 @@
         <div id="wsQrErr" class="err" style="font-size: 12px;"></div>
         <div id="wsChannelStatusBox" style="margin-top: 8px; padding: 8px; background: #fff; border-radius: 4px; border: 1px solid #86efac;">
           <strong>Estado canal:</strong> <span id="wsChannelStatusText">—</span>
+        </div>
+        <div id="pairingCodeBox" style="margin-top: 12px; padding: 12px; background: #fef3c7; border: 1px solid #f59e0b; border-radius: 6px;">
+          <h3 style="margin: 0 0 8px 0; font-size: 0.95rem;">Código de vinculación (alternativa al QR)</h3>
+          <p style="margin: 0 0 8px 0; font-size: 12px;">Número con código de país (ej: 584125501208):</p>
+          <div class="row">
+            <input type="text" id="pairingPhoneNumber" placeholder="584125501208" style="width: 180px;" />
+            <button type="button" id="btnGetPairingCode">Obtener código</button>
+          </div>
+          <div id="pairingCodeResult" style="margin-top: 8px; font-size: 13px;"></div>
+          <div id="pairingCodeErr" class="err" style="margin-top: 4px; font-size: 12px;"></div>
         </div>
       </div>
     </div>
@@ -436,6 +447,42 @@
       fetchAndShowQr(cid);
     });
 
+    async function fetchAndShowPairingCode(channelId, phoneNumber) {
+      var resultEl = document.getElementById('pairingCodeResult');
+      var errEl = document.getElementById('pairingCodeErr');
+      if (resultEl) resultEl.textContent = '';
+      if (errEl) errEl.textContent = '';
+      if (!channelId) { log('Indica Channel ID', true); if (errEl) errEl.textContent = 'Indica Channel ID.'; return; }
+      if (!phoneNumber || !/^\+?[0-9]{10,16}$/.test(phoneNumber.replace(/\s/g, ''))) {
+        log('Número inválido (mín. 10 dígitos, con código de país)', true);
+        if (errEl) errEl.textContent = 'Número inválido (mín. 10 dígitos, con código de país).';
+        return;
+      }
+      var phone = phoneNumber.replace(/\D/g, '');
+      log('POST /channels/' + channelId + '/pairing-code con phoneNumber ' + phone);
+      var data = await api('POST', '/channels/' + channelId + '/pairing-code', { phoneNumber: phone });
+      if (data && data.error) {
+        var msg = data.message || 'No se pudo obtener el código.';
+        if (errEl) errEl.textContent = msg;
+        return;
+      }
+      var code = data && data.pairingCode;
+      if (code) {
+        if (resultEl) {
+          resultEl.innerHTML = '<strong>Código:</strong> <code style="font-size: 1.1rem; background: #fff; padding: 4px 8px;">' + code + '</code><br><span style="font-size: 11px;">Introduce este código en WhatsApp → Dispositivos vinculados → Vincular con número de teléfono.</span>';
+        }
+        log('Código de vinculación: ' + code);
+      } else {
+        if (errEl) errEl.textContent = 'No se recibió pairingCode.';
+      }
+    }
+
+    document.getElementById('btnGetPairingCode').addEventListener('click', () => {
+      var cid = document.getElementById('wsChannelId').value.trim() || document.getElementById('channelId').value.trim();
+      var phone = document.getElementById('pairingPhoneNumber').value.trim();
+      fetchAndShowPairingCode(cid, phone);
+    });
+
     document.getElementById('btnWsInfo').addEventListener('click', async () => {
       const url = baseUrl() + '/ws-info';
       log('GET ' + url + ' ...');
@@ -496,6 +543,15 @@
         if (el && d) {
           el.textContent = d.status != null ? d.status : JSON.stringify(d);
           if (d.status === 'DISCONNECTED') el.textContent += ' — Escanea de nuevo el QR o reconecta.';
+        }
+      });
+      socket.on('channel.pairing_code', (d) => {
+        logJson('WS channel.pairing_code', d);
+        var resultEl = document.getElementById('pairingCodeResult');
+        var errEl = document.getElementById('pairingCodeErr');
+        if (errEl) errEl.textContent = '';
+        if (resultEl && d && d.pairingCode) {
+          resultEl.innerHTML = '<strong>Código (por WS):</strong> <code style="font-size: 1.1rem; background: #fff; padding: 4px 8px;">' + d.pairingCode + '</code><br><span style="font-size: 11px;">Introduce este código en WhatsApp → Dispositivos vinculados → Vincular con número de teléfono.</span>';
         }
       });
       socket.on('notification.delivered', (d) => logJson('WS notification.delivered', d));

@@ -1,16 +1,30 @@
 import { parsePhoneNumberWithError, isValidPhoneNumber, type CountryCode } from 'libphonenumber-js';
 import { BadRequestException } from '@nestjs/common';
 
+const DIGITS_ONLY_LENGTH_MIN = 10;
+const DIGITS_ONLY_LENGTH_MAX = 15;
+
 /**
  * Normaliza un número de teléfono a formato E.164 sin el prefijo `+`.
- * @param raw - Número en cualquier formato (ej. 11-1234-5678, +54 9 11 1234-5678)
- * @param defaultCountry - Código de país por defecto (ej. 'AR' para Argentina)
- * @returns Número en E.164 sin '+' (ej. '5491112345678')
+ * Si libphonenumber no lo reconoce pero son solo dígitos con código de país (10–15),
+ * se acepta igual para WhatsApp (p. ej. +58424178063).
  */
 export function normalizePhone(raw: string, defaultCountry: CountryCode = 'VE'): string {
-  if (!isValidPhoneNumber(raw, defaultCountry)) {
-    throw new BadRequestException(`Número de teléfono inválido: ${raw}`);
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    throw new BadRequestException('Número de teléfono vacío');
   }
-  const parsed = parsePhoneNumberWithError(raw, defaultCountry);
-  return parsed.format('E.164').replace('+', '');
+  if (isValidPhoneNumber(trimmed, defaultCountry)) {
+    const parsed = parsePhoneNumberWithError(trimmed, defaultCountry);
+    return parsed.format('E.164').replace('+', '');
+  }
+  const digits = trimmed.replace(/\D/g, '');
+  if (
+    digits.length >= DIGITS_ONLY_LENGTH_MIN &&
+    digits.length <= DIGITS_ONLY_LENGTH_MAX &&
+    /^[0-9]+$/.test(digits)
+  ) {
+    return digits;
+  }
+  throw new BadRequestException(`Número de teléfono inválido: ${raw}`);
 }

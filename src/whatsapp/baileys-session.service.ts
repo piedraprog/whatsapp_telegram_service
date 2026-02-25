@@ -1,4 +1,10 @@
-import { Injectable, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  OnModuleInit,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Repository } from 'typeorm';
@@ -22,9 +28,11 @@ const MAX_RECONNECT_ATTEMPTS = 5;
 
 export const CHANNEL_QR_EVENT = 'channel.qr';
 export const CHANNEL_STATUS_EVENT = 'channel.status';
+export const CHANNEL_PAIRING_CODE_EVENT = 'channel.pairing_code';
 
 @Injectable()
 export class BaileysSessionService implements OnModuleInit {
+  private readonly logger = new Logger(BaileysSessionService.name);
   private reconnectAttempts = new Map<string, number>();
   private reconnectTimeouts = new Map<string, NodeJS.Timeout>();
   private heartbeatIntervals = new Map<string, NodeJS.Timeout>();
@@ -57,10 +65,11 @@ export class BaileysSessionService implements OnModuleInit {
 
     const { state, saveCreds } = await usePostgresAuthState(channelId, this.authStateRepo);
 
+    // Config mínima al estilo BuilderBot; fireInitQueries: false evita "bad-request" en init queries (fetchProps, etc.).
     const sock = makeWASocket({
       auth: state,
       printQRInTerminal: false,
-      browser: ['WhatsApp Notification Service', 'Chrome', '120.0'],
+      fireInitQueries: false,
     });
 
     this.registry.set(channelId, {
@@ -89,6 +98,7 @@ export class BaileysSessionService implements OnModuleInit {
         this.clearReconnectTimeout(channelId);
         this.clearHeartbeatInterval(channelId);
         this.registry.clearQr(channelId);
+        this.logger.log(`Canal ${channelId} conectado (connection open)`);
         this.registry.updateStatus(channelId, ChannelStatus.CONNECTED);
         this.registry.updateHeartbeat(channelId);
         await this.channelRepo.update({ id: channelId }, { status: ChannelStatus.CONNECTED });
@@ -107,40 +117,64 @@ export class BaileysSessionService implements OnModuleInit {
 
       if (update.connection === 'close') {
         this.clearHeartbeatInterval(channelId);
-        const code = update.lastDisconnect?.error
-          ? getCodeFromWSError(update.lastDisconnect.error)
-          : undefined;
+        const err = update.lastDisconnect?.error as
+          | (Error & { output?: { statusCode?: number } })
+          | undefined;
+        // Baileys usa @hapi/boom: el código real está en err.output.statusCode (515 = restartRequired).
+        // getCodeFromWSError no lee eso y devuelve 500, por eso hay que leer output.statusCode primero.
+        const code =
+          typeof err?.output?.statusCode === 'number'
+            ? err.output.statusCode
+            : err
+              ? getCodeFromWSError(err)
+              : undefined;
 
         this.registry.updateStatus(channelId, ChannelStatus.DISCONNECTED);
-        await this.channelRepo.update({ id: channelId }, { status: ChannelStatus.DISCONNECTED });
-        const channel = await this.channelRepo.findOne({
-          where: { id: channelId },
-          select: ['phoneNumber'],
-        });
-        this.eventEmitter.emit(CHANNEL_STATUS_EVENT, {
-          channelId,
-          companyId,
-          status: ChannelStatus.DISCONNECTED,
-          phoneNumber: channel?.phoneNumber ?? undefined,
-        });
+        try {
+          await this.channelRepo.update({ id: channelId }, { status: ChannelStatus.DISCONNECTED });
+          const channel = await this.channelRepo.findOne({
+            where: { id: channelId },
+            select: ['phoneNumber'],
+          });
+          this.eventEmitter.emit(CHANNEL_STATUS_EVENT, {
+            channelId,
+            companyId,
+            status: ChannelStatus.DISCONNECTED,
+            phoneNumber: channel?.phoneNumber ?? undefined,
+          });
+        } catch (e) {
+          this.logger.warn(e, 'Error actualizando estado/emit en connection.close');
+        }
 
         if (code === DisconnectReason.loggedOut) {
-          await this.authStateRepo.delete({ channelId });
+          await this.authStateRepo.delete({ channelId }).catch(() => {});
           this.registry.delete(channelId);
           return;
         }
 
         const shouldReconnect = this.isReconnectable(code);
         if (shouldReconnect) {
-          this.scheduleReconnect(channelId, companyId);
+          if (code === DisconnectReason.restartRequired) {
+            this.reconnectAttempts.delete(channelId);
+            this.logger.log(
+              `Pairing completado (515). Reconexión programada en 1s para canal ${channelId}`,
+            );
+            this.scheduleReconnect(channelId, companyId, 1000);
+          } else {
+            this.scheduleReconnect(channelId, companyId);
+          }
         } else {
           this.registry.delete(channelId);
         }
       }
     });
 
-    sock.ev.on('creds.update', () => {
-      saveCreds().catch(() => {});
+    sock.ev.on('creds.update', async () => {
+      try {
+        await saveCreds();
+      } catch (err) {
+        this.logger.error(err, 'Error persistiendo credenciales tras creds.update');
+      }
     });
   }
 
@@ -154,7 +188,7 @@ export class BaileysSessionService implements OnModuleInit {
     ].includes(code);
   }
 
-  private scheduleReconnect(channelId: string, companyId: string): void {
+  private scheduleReconnect(channelId: string, companyId: string, firstDelayMs?: number): void {
     const attempt = this.reconnectAttempts.get(channelId) ?? 0;
     if (attempt >= MAX_RECONNECT_ATTEMPTS) {
       this.registry.delete(channelId);
@@ -164,11 +198,18 @@ export class BaileysSessionService implements OnModuleInit {
 
     this.reconnectAttempts.set(channelId, attempt + 1);
     const delay =
-      RECONNECT_DELAYS_MS[attempt] ?? RECONNECT_DELAYS_MS[RECONNECT_DELAYS_MS.length - 1];
+      firstDelayMs ??
+      RECONNECT_DELAYS_MS[attempt] ??
+      RECONNECT_DELAYS_MS[RECONNECT_DELAYS_MS.length - 1];
 
     const timeout = setTimeout(() => {
       this.reconnectTimeouts.delete(channelId);
-      this.reconnect(channelId).catch(() => {});
+      this.logger.log(
+        `Reconectando canal ${channelId} (intento ${this.reconnectAttempts.get(channelId) ?? 0}/${MAX_RECONNECT_ATTEMPTS})`,
+      );
+      this.reconnect(channelId).catch((err) => {
+        this.logger.warn(`Reconexión fallida para canal ${channelId}: ${err}`);
+      });
     }, delay);
     this.reconnectTimeouts.set(channelId, timeout);
   }
@@ -213,21 +254,58 @@ export class BaileysSessionService implements OnModuleInit {
     return entry.socket.sendMessage(jid, { text: message });
   }
 
+  /**
+   * Cierra la sesión WhatsApp y borra las credenciales (pairing) del canal.
+   * Tras esto, al reconectar se pedirá QR o código de vinculación de nuevo.
+   */
   async destroySession(channelId: string): Promise<void> {
     const entry = this.registry.get(channelId);
-    if (!entry) return;
 
     this.clearHeartbeatInterval(channelId);
     this.clearReconnectTimeout(channelId);
     this.reconnectAttempts.delete(channelId);
 
-    try {
-      await entry.socket.logout();
-    } catch {
-      // ignore
+    if (entry) {
+      try {
+        await entry.socket.logout();
+      } catch {
+        // ignore
+      }
+      try {
+        entry.socket.end(undefined);
+      } catch {
+        // ignore
+      }
+      this.registry.delete(channelId);
     }
-    entry.socket.end(undefined);
-    this.registry.delete(channelId);
+
+    await this.authStateRepo.delete({ channelId }).catch(() => {});
+  }
+
+  /**
+   * Solicita un código de vinculación (pairing code) para conectar sin QR.
+   * El usuario introduce el número en WhatsApp > Dispositivos vinculados > Vincular con número.
+   */
+  async requestPairingCode(channelId: string, phoneNumber: string): Promise<string> {
+    const entry = this.registry.get(channelId);
+    if (!entry?.socket) {
+      throw new ServiceUnavailableException(
+        'Canal no disponible o no está en estado de conexión. Crea el canal y espera a que esté listo para QR o código.',
+      );
+    }
+    const digits = phoneNumber.replace(/\D/g, '');
+    if (digits.length < 10) {
+      throw new BadRequestException(
+        'El número debe tener al menos 10 dígitos (con código de país)',
+      );
+    }
+    const code = await entry.socket.requestPairingCode(digits);
+    this.eventEmitter.emit(CHANNEL_PAIRING_CODE_EVENT, {
+      channelId,
+      companyId: entry.companyId,
+      pairingCode: code,
+    });
+    return code;
   }
 
   async reconnect(channelId: string): Promise<void> {

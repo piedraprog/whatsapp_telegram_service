@@ -5,6 +5,12 @@ export interface ChannelQrEvent {
   expiresAt: Date;
 }
 
+export interface ChannelPairingCodeEvent {
+  channelId: string;
+  companyId: string;
+  pairingCode: string;
+}
+
 export interface ChannelStatusEvent {
   channelId: string;
   companyId: string;
