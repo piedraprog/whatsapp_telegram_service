@@ -1,0 +1,20 @@
+meta {
+  name: Health Check
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{base_url}}/health
+  body: none
+  auth: none
+}
+
+docs {
+  # Health Check
+  
+  Endpoint público (no requiere API key).
+  Usado por Docker healthcheck y balanceadores.
+  
+  **Respuesta:** `{ status: "ok", timestamp: "..." }`
+}

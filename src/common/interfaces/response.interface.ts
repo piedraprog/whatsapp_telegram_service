@@ -3,4 +3,4 @@ export interface ResponseInterface<T = any> {
   statusCode: number;
   message: string;
   data: T;
-} 
+}

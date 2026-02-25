@@ -12,8 +12,8 @@ export const envValidationSchema = Joi.object({
   REDIS_HOST: Joi.string().required(),
   REDIS_PORT: Joi.string().required(),
 
-  // Auth — requerido, string (se splitea por coma en runtime)
-  VALID_API_KEYS: Joi.string().required(),
+  // Auth — JWT: el servicio genera el token en POST /auth y verifica en cada request; no almacena tokens ni lista de keys
+  JWT_SECRET: Joi.string().min(32).required(),
 
   // Encryption — requerido, al menos 32 caracteres
   ENCRYPTION_KEY: Joi.string().min(32).required(),

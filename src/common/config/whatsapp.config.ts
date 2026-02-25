@@ -12,4 +12,4 @@ export const whatsappConfig: WhatsAppConfig = {
   retryDelay: parseInt(process.env.WHATSAPP_RETRY_DELAY || '5000'),
   defaultRecipients: process.env.WHATSAPP_DEFAULT_RECIPIENTS?.split(',') || [],
   enableAutoReconnect: process.env.WHATSAPP_ENABLE_AUTO_RECONNECT === 'true',
-}; 
+};

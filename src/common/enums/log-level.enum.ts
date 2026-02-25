@@ -3,4 +3,4 @@ export enum LogLevel {
   WARN = 'warn',
   ERROR = 'error',
   DEBUG = 'debug',
-} 
+}

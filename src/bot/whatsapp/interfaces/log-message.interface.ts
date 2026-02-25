@@ -10,4 +10,4 @@ export interface LogMessage {
   sentSuccessfully: boolean;
   errorMessage?: string;
   createdAt: Date;
-} 
+}

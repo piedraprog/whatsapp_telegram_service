@@ -1,4 +1,12 @@
-import { IsString, IsNotEmpty, IsEnum, IsOptional, IsISO8601, IsObject, IsArray } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsEnum,
+  IsOptional,
+  IsISO8601,
+  IsObject,
+  IsArray,
+} from 'class-validator';
 import { LogLevel } from '../enums/log-level.enum';
 
 export class SendLogDto {
@@ -21,4 +29,4 @@ export class SendLogDto {
   @IsArray()
   @IsString({ each: true })
   recipients?: string[];
-} 
+}

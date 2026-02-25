@@ -6,4 +6,4 @@ export interface WhatsAppSession {
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
-} 
+}

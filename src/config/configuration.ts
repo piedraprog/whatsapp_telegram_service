@@ -12,7 +12,7 @@ export interface RedisConfig {
 }
 
 export interface AuthConfig {
-  validApiKeys: string[];
+  jwtSecret: string;
 }
 
 export interface EncryptionConfig {
@@ -41,10 +41,7 @@ export default (): AppConfig => ({
     port: parseInt(process.env.REDIS_PORT ?? '6379', 10),
   },
   auth: {
-    validApiKeys: (process.env.VALID_API_KEYS ?? '')
-      .split(',')
-      .map((k) => k.trim())
-      .filter(Boolean),
+    jwtSecret: process.env.JWT_SECRET ?? '',
   },
   encryption: {
     key: process.env.ENCRYPTION_KEY ?? '',

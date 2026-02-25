@@ -1,0 +1,36 @@
+meta {
+  name: Generate Token
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{base_url}}/auth
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "projectName": "whatsapp-notification-api"
+  }
+}
+
+script:post-response {
+  if (res.body && res.body.data) {
+    bru.setEnvVar("api_key", res.body.data);
+    console.log("Token guardado en la variable api_key. Úsalo como Authorization: Bearer en el resto de requests.");
+  }
+}
+
+docs {
+  # Obtener token de acceso
+  
+  El servicio **genera** el token aquí; no lo almacena. El backend debe guardar el valor de `data` en su propia variable de entorno (ej. NOTIFICATION_SERVICE_API_KEY) y enviarlo en cada petición como `Authorization: Bearer <token>`.
+  
+  En Bruno, el token se guarda en la variable `api_key` para usarlo en requests protegidos.
+}

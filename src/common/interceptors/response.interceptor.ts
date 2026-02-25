@@ -1,21 +1,11 @@
-import {
-  Injectable,
-  NestInterceptor,
-  ExecutionContext,
-  CallHandler,
-} from '@nestjs/common';
+import { Injectable, NestInterceptor, ExecutionContext, CallHandler } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { ResponseInterface } from '../interfaces/response.interface';
 
 @Injectable()
-export class ResponseInterceptor<T>
-  implements NestInterceptor<T, ResponseInterface<T>>
-{
-  intercept(
-    context: ExecutionContext,
-    next: CallHandler,
-  ): Observable<ResponseInterface<T>> {
+export class ResponseInterceptor<T> implements NestInterceptor<T, ResponseInterface<T>> {
+  intercept(context: ExecutionContext, next: CallHandler): Observable<ResponseInterface<T>> {
     const response = context.switchToHttp().getResponse();
     const statusCode = response.statusCode;
 
@@ -49,4 +39,4 @@ export class ResponseInterceptor<T>
         return 'Unknown status';
     }
   }
-} 
+}
