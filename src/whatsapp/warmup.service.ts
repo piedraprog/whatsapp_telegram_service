@@ -60,6 +60,10 @@ export class WarmupService {
       this.eventEmitter.emit(CHANNEL_LIMIT_REACHED_EVENT, {
         channelId,
         companyId: channel.companyId,
+        limitType: 'warmup',
+        currentCount: newCount,
+        dailyLimit: limit,
+        message: `Canal ${channelId} alcanzó el límite de warm-up: ${newCount}/${limit} msgs/día`,
       });
     }
     return true;

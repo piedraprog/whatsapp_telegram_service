@@ -12,6 +12,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Server } from 'socket.io';
 import type { Socket } from 'socket.io';
 import type {
+  ChannelLimitReachedEvent,
   ChannelPairingCodeEvent,
   ChannelQrEvent,
   ChannelStatusEvent,
@@ -164,8 +165,8 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   @OnEvent('channel.limit_reached')
-  handleLimitReached(payload: { channelId: string }): void {
-    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.limit_reached', {});
+  handleLimitReached(payload: ChannelLimitReachedEvent): void {
+    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.limit_reached', payload);
   }
 
   @OnEvent('telegram.recipient.activated')

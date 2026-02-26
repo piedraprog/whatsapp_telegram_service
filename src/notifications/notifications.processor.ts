@@ -128,12 +128,35 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
       if (channelType === ChannelType.WHATSAPP) {
         const channel = await this.channelRepo.findOne({ where: { id: channelId } });
         if (!channel || !this.warmupService.canSend(channel)) {
-          this.eventEmitter.emit('channel.limit_reached', { channelId, companyId });
+          if (channel) {
+            const dailyLimit = this.warmupService.getDailyLimit(channel);
+            this.eventEmitter.emit('channel.limit_reached', {
+              channelId,
+              companyId,
+              limitType: 'warmup',
+              currentCount: channel.dailySentCount,
+              dailyLimit,
+              message: `Canal ${channelId} alcanzó el límite de warm-up: ${channel.dailySentCount}/${dailyLimit} msgs/día`,
+            });
+          } else {
+            this.eventEmitter.emit('channel.limit_reached', {
+              channelId,
+              companyId,
+              limitType: 'warmup',
+              currentCount: 0,
+              dailyLimit: 0,
+              message: `Canal ${channelId} no encontrado o sin capacidad`,
+            });
+          }
           await this.jobRepo.update({ id: jobId }, { status: JobStatus.QUEUED });
           await this.queueService.addJob(channelId, { ...data }, { delay: 60 * 60 * 1000 });
           return;
         }
-        const canSendRate = await this.rateLimiterService.canSendTo(channelId, recipient);
+        const canSendRate = await this.rateLimiterService.canSendTo(
+          channelId,
+          recipient,
+          companyId,
+        );
         if (!canSendRate) {
           const errorMsg = 'Rate limit: máximo 2 mensajes por destinatario por día';
           await this.jobRepo.update({ id: jobId }, { status: JobStatus.FAILED, error: errorMsg });

@@ -40,3 +40,12 @@ export interface NotificationFailedEvent {
   error: string;
   reason: NotificationFailedReason;
 }
+
+export interface ChannelLimitReachedEvent {
+  channelId: string;
+  companyId: string;
+  limitType: 'warmup' | 'meta_policy';
+  currentCount: number;
+  dailyLimit: number;
+  message: string;
+}

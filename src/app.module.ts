@@ -17,6 +17,7 @@ import { QueueModule } from './queue/queue.module';
 import { HealthModule } from './health/health.module';
 import { TelegramModule } from './telegram/telegram.module';
 import { WhatsappModule } from './whatsapp/whatsapp.module';
+import { ContingencyModule } from './contingency/contingency.module';
 
 const nodeEnv = process.env.NODE_ENV || 'development';
 
@@ -41,6 +42,7 @@ const nodeEnv = process.env.NODE_ENV || 'development';
     QueueModule,
     TelegramModule,
     NotificationsModule,
+    ContingencyModule,
   ],
   controllers: [AppController],
   providers: [{ provide: APP_GUARD, useClass: ApiKeyGuard }, AppService],
