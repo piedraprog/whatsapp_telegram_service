@@ -1,0 +1,19 @@
+meta {
+  name: Reconnect
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{base_url}}/channels/{{channel_id}}/reconnect
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{api_key}}
+}
+
+docs {
+  Fuerza reconexión del canal (cierra socket y vuelve a init). Respuesta: channelId, status.
+}

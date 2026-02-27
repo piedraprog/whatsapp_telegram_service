@@ -1,0 +1,29 @@
+meta {
+  name: Mark Manually Sent
+  type: http
+  seq: 3
+}
+
+patch {
+  url: {{base_url}}/notifications/{{job_id}}/status
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{api_key}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "status": "MANUALLY_SENT"
+  }
+}
+
+docs {
+  Marca un job QUEUED como enviado manualmente (fuera de la API). Solo status: "MANUALLY_SENT". El job debe estar en QUEUED.
+}

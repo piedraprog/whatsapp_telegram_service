@@ -12,25 +12,29 @@ post {
 
 headers {
   Content-Type: application/json
+  X-Token-Issuer-Key: {{token_issuer_key}}
 }
 
 body:json {
   {
-    "projectName": "whatsapp-notification-api"
+    "projectName": "whatsapp-notification-api",
+    "companyId": "{{company_id}}"
   }
 }
 
 script:post-response {
   if (res.body && res.body.data) {
     bru.setEnvVar("api_key", res.body.data);
-    console.log("Token guardado en la variable api_key. Úsalo como Authorization: Bearer en el resto de requests.");
+    console.log("Token guardado en api_key. Usa Authorization: Bearer en el resto de requests.");
   }
 }
 
 docs {
   # Obtener token de acceso
-  
-  El servicio **genera** el token aquí; no lo almacena. El backend debe guardar el valor de `data` en su propia variable de entorno (ej. NOTIFICATION_SERVICE_API_KEY) y enviarlo en cada petición como `Authorization: Bearer <token>`.
-  
-  En Bruno, el token se guarda en la variable `api_key` para usarlo en requests protegidos.
+
+  Requiere header **X-Token-Issuer-Key** con el valor de TOKEN_ISSUER_SECRET (.env). Solo quien conozca ese secreto puede generar tokens.
+
+  Body: **projectName** (string), **companyId** (UUID v4 de la empresa/tenant). El JWT tendrá `sub: companyId`; los endpoints protegidos usan ese `sub` como companyId.
+
+  El servicio genera el token pero no lo almacena. En Bruno el token se guarda en `api_key` para requests protegidos.
 }

@@ -1,0 +1,15 @@
+meta {
+  name: WS Info
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{base_url}}/ws-info
+  body: none
+  auth: none
+}
+
+docs {
+  Público. Indica cómo conectar al WebSocket (namespace /ws, auth.token = JWT). Útil para depuración.
+}

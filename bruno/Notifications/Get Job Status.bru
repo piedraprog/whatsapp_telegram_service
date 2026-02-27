@@ -1,0 +1,19 @@
+meta {
+  name: Get Job Status
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{base_url}}/notifications/{{job_id}}/status
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{api_key}}
+}
+
+docs {
+  Estado del job de notificación. Requiere job_id (UUID). Respuesta: jobId, status, channelType, recipient, queuedAt, deliveredAt, expiresAt, error.
+}

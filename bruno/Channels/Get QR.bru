@@ -1,0 +1,21 @@
+meta {
+  name: Get QR
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{base_url}}/channels/{{channel_id}}/qr
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{api_key}}
+}
+
+docs {
+  Obtiene el QR para vincular WhatsApp. Requiere channel_id en el entorno (o reemplaza en la URL).
+  Solo hay QR si el canal está en estado QR_PENDING; si ya está conectado devuelve 404.
+  Respuesta: qr (base64), expiresAt (ISO).
+}

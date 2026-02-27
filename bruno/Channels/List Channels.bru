@@ -1,0 +1,19 @@
+meta {
+  name: List Channels
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{base_url}}/channels
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{api_key}}
+}
+
+docs {
+  Lista canales del companyId del token. Devuelve id, displayName, status, phoneNumber, createdAt.
+}

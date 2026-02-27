@@ -1,0 +1,20 @@
+meta {
+  name: Unpair
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{base_url}}/channels/{{channel_id}}/unpair
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{api_key}}
+}
+
+docs {
+  Desvincula el dispositivo (logout) y borra credenciales. Para volver a usar el canal habrá que escanear QR de nuevo.
+  Respuesta: channelId, status.
+}

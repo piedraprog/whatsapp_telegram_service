@@ -1,0 +1,30 @@
+meta {
+  name: Request Pairing Code
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{base_url}}/channels/{{channel_id}}/pairing-code
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{api_key}}
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "phoneNumber": "584125501208"
+  }
+}
+
+docs {
+  Solicita código de vinculación (sin QR). Número con código de país, 10-16 dígitos.
+  Respuesta: pairingCode. El usuario lo introduce en WhatsApp > Dispositivos vinculados > Vincular con número.
+}

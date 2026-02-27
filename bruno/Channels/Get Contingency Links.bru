@@ -1,0 +1,19 @@
+meta {
+  name: Get Contingency Links
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{base_url}}/channels/{{channel_id}}/contingency-links
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{api_key}}
+}
+
+docs {
+  Enlaces de contingencia para el canal (p. ej. para mostrar al usuario si no puede escanear QR).
+}

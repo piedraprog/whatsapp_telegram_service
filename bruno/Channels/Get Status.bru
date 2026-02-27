@@ -1,0 +1,19 @@
+meta {
+  name: Get Status
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{base_url}}/channels/{{channel_id}}/status
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{api_key}}
+}
+
+docs {
+  Estado del canal: status (CONNECTING, QR_PENDING, CONNECTED, DISCONNECTED), phoneNumber si está conectado.
+}
