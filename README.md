@@ -249,6 +249,95 @@ bun run start:prod    # Ejecutar producción
 
 ---
 
+## Diagramas
+
+### Arquitectura: quién se conecta y qué hay dentro
+
+```mermaid
+flowchart TB
+  subgraph clientes["Clientes (tus backends)"]
+    B1[Backend A<br/>rifaexpress]
+    B2[Backend B<br/>otro proyecto]
+  end
+
+  subgraph api["WhatsApp Notification API"]
+    REST[REST API<br/>/auth, /channels, /notifications]
+    WS[WebSocket<br/>/ws - eventos en tiempo real]
+    Workers[Workers BullMQ<br/>un worker por canal]
+    Baileys[Baileys<br/>sesión WhatsApp por canal]
+  end
+
+  subgraph persistencia["Persistencia"]
+    PG[(PostgreSQL<br/>canales, auth state, jobs)]
+    Redis[(Redis<br/>cola de notificaciones)]
+  end
+
+  B1 -->|"Bearer JWT"| REST
+  B1 -.->|"opcional: auth.token"| WS
+  B2 -->|"Bearer JWT"| REST
+
+  REST --> PG
+  REST --> Redis
+  Workers --> Redis
+  Workers --> Baileys
+  Workers --> PG
+  Baileys --> PG
+  WS --> REST
+
+  Baileys <-->|"Web/WhatsApp"| WA[Servidores WhatsApp]
+```
+
+- **Backends**: obtienen un JWT con `POST /auth` (header `X-Token-Issuer-Key` + body `projectName`, `companyId`) y usan ese token como `Authorization: Bearer` en el resto de peticiones.
+- **REST**: crea canales, devuelve QR/pairing, encola notificaciones, consulta estado.
+- **WebSocket**: opcional; para recibir `channel.qr_available`, `channel.status`, `notification.delivered`/`failed`.
+- **Workers**: consumen la cola (Redis); por cada job llaman a Baileys para enviar el mensaje; cooldown y rate limit por destinatario.
+- **PostgreSQL**: canales, credenciales/sesión de Baileys por canal, registro de jobs.
+
+### Flujo de integración: del token al primer mensaje
+
+```mermaid
+sequenceDiagram
+  participant Backend as Tu backend
+  participant API as API REST
+  participant WS as WebSocket
+  participant Cola as Redis (cola)
+  participant Worker as Worker
+  participant Baileys as Baileys
+  participant WA as WhatsApp
+
+  Note over Backend,WA: 1. Obtener token (una vez por proyecto)
+  Backend->>API: POST /auth<br/>X-Token-Issuer-Key, { projectName, companyId }
+  API-->>Backend: 200 { data: { data: "JWT" } }
+  Note over Backend: Guardar JWT en env (Bearer para todo)
+
+  Note over Backend,WA: 2. Crear canal y vincular WhatsApp
+  Backend->>API: POST /channels { displayName? }<br/>Authorization: Bearer JWT
+  API-->>Backend: 201 { channelId, status, message }
+  Backend->>API: GET /channels/:id/qr<br/>Bearer JWT
+  API-->>Backend: 200 { qr, expiresAt }
+  Backend->>Backend: Mostrar QR al usuario
+  Backend->>WA: Usuario escanea QR en WhatsApp
+  WA->>Baileys: Conexión vinculada
+  Baileys->>API: connection open
+
+  Note over Backend,WA: 3. Enviar notificación
+  Backend->>API: POST /notifications<br/>{ channelId, recipient, message }
+  API->>Cola: encolar job
+  API-->>Backend: 201 { jobId, status, ... }
+  Cola->>Worker: job disponible
+  Worker->>Worker: cooldown / rate limit
+  Worker->>Baileys: sendMessage(jid, text)
+  Baileys->>WA: enviar mensaje
+  WA-->>Baileys: OK
+  Worker->>API: actualizar job DELIVERED
+  Backend->>API: GET /notifications/:jobId/status
+  API-->>Backend: 200 { status: "DELIVERED", ... }
+```
+
+Orden típico: **token** → **crear canal** → **obtener QR** (o pairing code) → usuario vincula el número en WhatsApp → cuando el canal está **CONNECTED**, el backend hace **POST /notifications**; el job se procesa en segundo plano y puede consultarse con **GET /notifications/:jobId/status**.
+
+---
+
 ## Colección Bruno
 
 En la carpeta **bruno** hay una colección para probar la API. Ver **bruno/README.md** para uso y variables de entorno (base_url, token_issuer_key, company_id, api_key, channel_id, job_id).
