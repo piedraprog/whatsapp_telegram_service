@@ -28,11 +28,11 @@
   <div class="section" style="background: #e8f4fd; border: 1px solid #b8d4e8;">
     <h2>Flujo de prueba (WhatsApp)</h2>
     <ol style="margin: 8px 0; padding-left: 20px;">
-      <li><strong>Obtener token</strong> — Project name debe ser un UUID. Pulsa "Obtener token".</li>
-      <li><strong>Conectar WS</strong> — Para recibir eventos (cuando hay QR nuevo, cuando se desconecta, etc.).</li>
+      <li><strong>Un token por proyecto</strong> — En "1. Base URL y Token" pon el <strong>Token Issuer Secret</strong> (el de tu .env <code>TOKEN_ISSUER_SECRET</code>; solo tú lo tienes) y el <strong>Project name</strong> (UUID del proyecto/backend). Pulsa "Obtener token". Ese token se usa en <em>todas</em> las peticiones (canales, notificaciones, WS); no se pide por canal.</li>
+      <li><strong>Conectar WS</strong> — Para recibir eventos (QR nuevo, desconexión, etc.).</li>
       <li><strong>Crear canal</strong> — Tipo WhatsApp. El <strong>Channel ID</strong> se rellena solo. Si WS está conectado, se hace auto-subscribe.</li>
-      <li><strong>QR</strong> — Se obtiene por <strong>GET /channels/:id/qr</strong>. El WS envía <code>channel.qr_available</code> cuando hay QR; entonces la página pide el QR por GET y lo muestra. O pulsa "Obtener QR (GET)" con el Channel ID. Escanéalo con WhatsApp → Dispositivos vinculados.</li>
-      <li><strong>Código de vinculación</strong> — Alternativa al QR: indica el número (con código de país), pulsa "Obtener código" y introduce el código en WhatsApp → Dispositivos vinculados → Vincular con número de teléfono.</li>
+      <li><strong>QR</strong> — Por <strong>GET /channels/:id/qr</strong>. El WS envía <code>channel.qr_available</code> cuando hay QR; la página pide el QR por GET y lo muestra. O pulsa "Obtener QR (GET)". Escanéalo con WhatsApp → Dispositivos vinculados.</li>
+      <li><strong>Código de vinculación</strong> — Alternativa al QR: número con código de país, "Obtener código", introdúcelo en WhatsApp → Dispositivos vinculados → Vincular con número.</li>
       <li>Si el canal se <strong>desconecta</strong>, el WS envía <code>channel.status</code> DISCONNECTED; hay que volver a escanear el QR o reconectar.</li>
     </ol>
   </div>
@@ -76,19 +76,25 @@
   </div>
 
   <div class="section">
-    <h2>1. Base URL y Token</h2>
+    <h2>1. Base URL y Token (un token por proyecto)</h2>
+    <p style="margin: 0 0 8px 0; font-size: 12px; color: #555;">El Token Issuer Secret protege POST /auth; solo quien lo conozca puede pedir un token. Un token por backend (ej. rifaexpress-backend, seltly-backend); se guarda y se usa como Bearer en todas las peticiones.</p>
     <div class="row">
       <label>Base URL:</label>
       <input type="text" id="baseUrl" value="http://localhost:3500" />
     </div>
     <div class="row">
-      <label>Project name (UUID, para JWT):</label>
+      <label>Token Issuer Secret (X-Token-Issuer-Key):</label>
+      <input type="password" id="tokenIssuerSecret" placeholder="TOKEN_ISSUER_SECRET de tu .env" style="width: 280px;" autocomplete="off" />
+      <button type="button" id="btnToggleIssuerSecret" title="Mostrar/ocultar">Mostrar</button>
+    </div>
+    <div class="row">
+      <label>Project name (UUID del proyecto/backend):</label>
       <input type="text" id="projectName" value="00000000-0000-4000-a000-000000000001" placeholder="Debe ser un UUID válido" style="width: 320px;" />
       <button id="btnGetToken">Obtener token</button>
     </div>
     <div class="row">
       <label>Token (Bearer):</label>
-      <input type="text" id="token" placeholder="Obtener con el botón anterior" style="width: 400px;" />
+      <input type="text" id="token" placeholder="Se rellena al pulsar Obtener token" style="width: 400px;" />
     </div>
   </div>
 
@@ -236,23 +242,42 @@
       return json.data !== undefined ? json.data : json;
     }
 
-    // ——— Token ———
+    // ——— Token (un token por proyecto; POST /auth protegido con X-Token-Issuer-Key) ———
+    const tokenIssuerSecretEl = document.getElementById('tokenIssuerSecret');
+    document.getElementById('btnToggleIssuerSecret').addEventListener('click', () => {
+      const isPass = tokenIssuerSecretEl.type === 'password';
+      tokenIssuerSecretEl.type = isPass ? 'text' : 'password';
+      tokenIssuerSecretEl.nextElementSibling.textContent = isPass ? 'Ocultar' : 'Mostrar';
+    });
+
     document.getElementById('btnGetToken').addEventListener('click', async () => {
       const projectName = projectNameEl.value.trim();
-      if (!projectName) { log('Indica project name', true); return; }
+      const issuerSecret = tokenIssuerSecretEl.value.trim();
+      if (!projectName) { log('Indica Project name (UUID)', true); return; }
+      if (!issuerSecret) {
+        log('Indica Token Issuer Secret (el de TOKEN_ISSUER_SECRET en tu .env). Sin él no se puede pedir un token.', true);
+        return;
+      }
       const res = await fetch(baseUrl() + '/auth', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Token-Issuer-Key': issuerSecret,
+        },
         body: JSON.stringify({ projectName }),
       });
       const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        log('POST /auth falló: ' + (json.message || res.statusText) + (res.status === 401 ? ' (revisa Token Issuer Secret)' : ''), true);
+        return;
+      }
       const inner = json.data;
       const t = (inner && inner.data) || (typeof inner === 'string' ? inner : null) || json.apiKey || json.token;
       if (t && typeof t === 'string') {
         tokenEl.value = t;
-        log('Token obtenido (guardado en campo Token)');
+        log('Token obtenido (un token por proyecto; úsalo como Bearer en todas las peticiones)');
       } else {
-        log('No se recibió token: ' + JSON.stringify(json), true);
+        log('No se recibió token en la respuesta: ' + JSON.stringify(json), true);
       }
     });
 
