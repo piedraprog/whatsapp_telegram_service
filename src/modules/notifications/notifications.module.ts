@@ -10,6 +10,7 @@ import { LogsController } from './infrastructure/http/logs.controller';
 import { NotificationsController } from './infrastructure/http/notifications.controller';
 import { NotificationsProcessorService } from './infrastructure/queue/notifications.processor';
 import { NotificationsService } from './application/use-cases/notifications.service';
+import { RecipientCooldownService } from './application/services/recipient-cooldown.service';
 
 @Module({
   imports: [
@@ -19,7 +20,7 @@ import { NotificationsService } from './application/use-cases/notifications.serv
     forwardRef(() => WhatsappModule),
   ],
   controllers: [NotificationsController, LogsController],
-  providers: [NotificationsService, NotificationsProcessorService],
+  providers: [NotificationsService, NotificationsProcessorService, RecipientCooldownService],
   exports: [NotificationsService, NotificationsProcessorService],
 })
 export class NotificationsModule {}

@@ -13,6 +13,7 @@ import { BaileysSessionService } from '../../../channels/infrastructure/whatsapp
 import { RateLimiterService } from '../../../channels/infrastructure/whatsapp/rate-limiter.service';
 import { WarmupService } from '../../../channels/infrastructure/whatsapp/warmup.service';
 import { QueueService } from '../../../../shared/queue/queue.service';
+import { RecipientCooldownService } from '../../application/services/recipient-cooldown.service';
 import {
   getTelegramRateLimitSeconds,
   isTelegramRateLimitError,
@@ -50,6 +51,7 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
     private readonly baileysSessionService: BaileysSessionService,
     private readonly warmupService: WarmupService,
     private readonly rateLimiterService: RateLimiterService,
+    private readonly recipientCooldownService: RecipientCooldownService,
     private readonly telegramSendService: TelegramSendService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
@@ -170,7 +172,17 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
           });
           return;
         }
+        const requiredWaitMs = await this.recipientCooldownService.getRequiredWaitMs(
+          channelId,
+          recipient,
+        );
+        if (requiredWaitMs > 0) {
+          await this.jobRepo.update({ id: jobId }, { status: JobStatus.QUEUED });
+          await this.queueService.addJob(channelId, { ...data }, { delay: requiredWaitMs });
+          return;
+        }
         await this.baileysSessionService.sendMessage(channelId, recipient, message);
+        await this.recipientCooldownService.recordSend(channelId, recipient);
         await this.warmupService.incrementAndCheck(channelId);
       } else if (channelType === ChannelType.TELEGRAM) {
         await this.telegramSendService.sendMessage(channelId, recipient, message);
