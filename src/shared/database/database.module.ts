@@ -4,8 +4,6 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { Channel } from '../../modules/channels/domain/entities/channel.entity';
 import { ChannelAuthState } from '../../modules/channels/domain/entities/channel-auth-state.entity';
 import { NotificationJob } from '../../modules/notifications/domain/entities/notification-job.entity';
-import { TelegramChannel } from '../../modules/telegram-recipients/domain/entities/telegram-channel.entity';
-import { TelegramRecipient } from '../../modules/telegram-recipients/domain/entities/telegram-recipient.entity';
 
 @Module({
   imports: [
@@ -17,7 +15,7 @@ import { TelegramRecipient } from '../../modules/telegram-recipients/domain/enti
         database: config.get<string>('database.name'),
         username: config.get<string>('database.user'),
         password: config.get<string>('database.password'),
-        entities: [Channel, ChannelAuthState, NotificationJob, TelegramChannel, TelegramRecipient],
+        entities: [Channel, ChannelAuthState, NotificationJob],
         synchronize: process.env.NODE_ENV !== 'production',
       }),
       inject: [ConfigService],

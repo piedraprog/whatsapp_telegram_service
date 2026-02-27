@@ -1,13 +1,8 @@
-import { IsEnum, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
-
-export type ChannelTypeValue = 'whatsapp' | 'telegram';
+import { IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-validator';
 
 export class SendNotificationDto {
   @IsUUID()
   channelId: string;
-
-  @IsEnum(['whatsapp', 'telegram'])
-  channelType: ChannelTypeValue;
 
   @IsString()
   @MaxLength(20)

@@ -4,7 +4,6 @@ import { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { Channel } from '../../../channels/domain/entities/channel.entity';
 import { NotificationJob } from '../../domain/entities/notification-job.entity';
-import { ChannelType } from '../../../../shared/enums/channel-type.enum';
 import { JobStatus } from '../../../../shared/enums/job-status.enum';
 import { normalizePhone } from '../../../../shared/utils/phone.util';
 import { QueueService } from '../../../../shared/queue/queue.service';
@@ -42,10 +41,7 @@ export class NotificationsService {
       throw new ForbiddenException('El canal no pertenece al proyecto');
     }
 
-    let recipient = dto.recipient;
-    if (dto.channelType === ChannelType.WHATSAPP) {
-      recipient = normalizePhone(dto.recipient);
-    }
+    const recipient = normalizePhone(dto.recipient);
 
     const ttlMs = calculateTtl(dto, channel.status);
     const expiresAt = new Date(Date.now() + ttlMs);
@@ -55,7 +51,7 @@ export class NotificationsService {
       id: jobId,
       companyId,
       channelId: dto.channelId,
-      channelType: dto.channelType,
+      channelType: 'whatsapp',
       recipient,
       message: dto.message,
       type: 'notification',
@@ -72,7 +68,7 @@ export class NotificationsService {
       {
         jobId,
         channelId: dto.channelId,
-        channelType: dto.channelType,
+        channelType: 'whatsapp',
         recipient,
         message: dto.message,
         expiresAt: expiresAt.toISOString(),

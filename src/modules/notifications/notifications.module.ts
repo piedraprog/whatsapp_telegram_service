@@ -2,9 +2,7 @@ import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Channel } from '../channels/domain/entities/channel.entity';
 import { NotificationJob } from './domain/entities/notification-job.entity';
-import { TelegramChannel } from '../telegram-recipients/domain/entities/telegram-channel.entity';
 import { QueueModule } from '../../shared/queue/queue.module';
-import { TelegramRecipientsModule } from '../telegram-recipients/telegram-recipients.module';
 import { WhatsappModule } from '../channels/whatsapp.module';
 import { LogsController } from './infrastructure/http/logs.controller';
 import { NotificationsController } from './infrastructure/http/notifications.controller';
@@ -14,9 +12,8 @@ import { RecipientCooldownService } from './application/services/recipient-coold
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Channel, NotificationJob, TelegramChannel]),
+    TypeOrmModule.forFeature([Channel, NotificationJob]),
     QueueModule,
-    TelegramRecipientsModule,
     forwardRef(() => WhatsappModule),
   ],
   controllers: [NotificationsController, LogsController],

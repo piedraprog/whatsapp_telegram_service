@@ -21,19 +21,17 @@ headers {
 body:json {
   {
     "channelId": "{{channel_id}}",
-    "channelType": "whatsapp",
     "recipient": "584125501208",
     "message": "Hola, mensaje de prueba."
   }
 }
 
 script:post-response {
-  if (res.body && res.body.jobId) {
-    bru.setEnvVar("job_id", res.body.jobId);
+  if (res.body && res.body.data?.jobId) {
+    bru.setEnvVar("job_id", res.body.data.jobId);
   }
 }
 
 docs {
-  Encola una notificación. Body: channelId (UUID), channelType (whatsapp|telegram), recipient (ej. número), message.
-  Opcional: priority (1-5), customTtlMs. Respuesta: jobId, status, etc. El jobId se guarda en job_id para Get Job Status.
+  Encola una notificación WhatsApp. Body: channelId (UUID), recipient (número), message. Opcional: priority (1-5), customTtlMs.
 }

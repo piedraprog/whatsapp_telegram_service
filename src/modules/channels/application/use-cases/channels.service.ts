@@ -9,7 +9,6 @@ import { Repository } from 'typeorm';
 import { Channel } from '../../domain/entities/channel.entity';
 import { ChannelStatus } from '../../../../shared/enums/channel-status.enum';
 import { NotificationsProcessorService } from '../../../notifications/infrastructure/queue/notifications.processor';
-import { TelegramChannelService } from '../../../telegram-recipients/application/use-cases/telegram-channel.service';
 import { BaileysSessionService } from '../../infrastructure/whatsapp/baileys-session.service';
 import { ChannelRegistry } from '../../infrastructure/whatsapp/channel-registry.service';
 import type { CreateChannelDto } from '../../infrastructure/http/dto/create-channel.dto';
@@ -24,7 +23,6 @@ export class ChannelsService {
     private readonly registry: ChannelRegistry,
     private readonly baileysSessionService: BaileysSessionService,
     private readonly notificationsProcessor: NotificationsProcessorService,
-    private readonly telegramChannelService: TelegramChannelService,
   ) {}
 
   private ensureOwnership(channel: Channel, companyId: string): void {
@@ -36,31 +34,7 @@ export class ChannelsService {
   async create(
     dto: CreateChannelDto,
     companyId: string,
-  ): Promise<{
-    channelId: string;
-    status: string;
-    message: string;
-    botUsername?: string;
-  }> {
-    if (dto.type === 'telegram') {
-      if (!dto.botToken?.trim() || !dto.botUsername?.trim()) {
-        throw new BadRequestException('botToken y botUsername son requeridos para canal Telegram');
-      }
-      const result = await this.telegramChannelService.createTelegramChannel(
-        companyId,
-        dto.botToken.trim(),
-        dto.botUsername.trim(),
-        dto.displayName ?? null,
-      );
-      this.notificationsProcessor.createWorker(result.channelId, 'telegram');
-      return {
-        channelId: result.channelId,
-        status: result.status,
-        message: `Canal Telegram conectado como @${result.botUsername}`,
-        botUsername: result.botUsername,
-      };
-    }
-
+  ): Promise<{ channelId: string; status: string; message: string }> {
     const channel = this.channelRepo.create({
       companyId,
       displayName: dto.displayName ?? null,
@@ -69,7 +43,7 @@ export class ChannelsService {
     const saved = await this.channelRepo.save(channel);
 
     await this.baileysSessionService.initSession(saved.id, companyId);
-    this.notificationsProcessor.createWorker(saved.id, 'whatsapp');
+    this.notificationsProcessor.createWorker(saved.id);
 
     return {
       channelId: saved.id,
@@ -167,13 +141,8 @@ export class ChannelsService {
     this.ensureOwnership(channel, companyId);
 
     await this.notificationsProcessor.removeWorker(channelId);
-    const isTelegram = await this.telegramChannelService.isTelegramChannel(channelId);
-    if (isTelegram) {
-      await this.telegramChannelService.deleteTelegramChannel(channelId);
-    } else {
-      await this.baileysSessionService.destroySession(channelId);
-      await this.channelRepo.remove(channel);
-    }
+    await this.baileysSessionService.destroySession(channelId);
+    await this.channelRepo.remove(channel);
   }
 
   /**
@@ -189,11 +158,6 @@ export class ChannelsService {
       throw new NotFoundException('Canal no encontrado');
     }
     this.ensureOwnership(channel, companyId);
-
-    const isTelegram = await this.telegramChannelService.isTelegramChannel(channelId);
-    if (isTelegram) {
-      throw new BadRequestException('Unpair solo aplica a canales WhatsApp');
-    }
 
     await this.baileysSessionService.destroySession(channelId);
     await this.baileysSessionService.initSession(channelId, companyId);
@@ -213,11 +177,6 @@ export class ChannelsService {
       throw new NotFoundException('Canal no encontrado');
     }
     this.ensureOwnership(channel, companyId);
-
-    const isTelegram = await this.telegramChannelService.isTelegramChannel(channelId);
-    if (isTelegram) {
-      return { channelId, status: ChannelStatus.CONNECTED };
-    }
 
     await this.baileysSessionService.reconnect(channelId);
 

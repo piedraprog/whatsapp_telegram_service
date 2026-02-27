@@ -48,7 +48,6 @@ export class LogsController {
     return this.notificationsService.enqueue(
       {
         channelId: dto.channelId,
-        channelType: 'whatsapp',
         recipient: dto.recipient,
         message: formattedMessage,
         priority: dto.level === LogLevel.ERROR ? 1 : 5,

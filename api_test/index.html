@@ -30,7 +30,7 @@
     <ol style="margin: 8px 0; padding-left: 20px;">
       <li><strong>Un token por proyecto</strong> — En "1. Base URL y Token" pon el <strong>Token Issuer Secret</strong> (TOKEN_ISSUER_SECRET de tu .env), el <strong>Project name</strong> (string, ej. rifaexpress-backend) y el <strong>Company ID</strong> (UUID de la empresa/tenant; se usa en canales y multitenancy). Pulsa "Obtener token". Ese token se usa en todas las peticiones.</li>
       <li><strong>Conectar WS</strong> — Para recibir eventos (QR nuevo, desconexión, etc.).</li>
-      <li><strong>Crear canal</strong> — Tipo WhatsApp. El <strong>Channel ID</strong> se rellena solo. Si WS está conectado, se hace auto-subscribe.</li>
+      <li><strong>Crear canal</strong> — El <strong>Channel ID</strong> se rellena solo. Si WS está conectado, se hace auto-subscribe.</li>
       <li><strong>QR</strong> — Por <strong>GET /channels/:id/qr</strong>. El WS envía <code>channel.qr_available</code> cuando hay QR; la página pide el QR por GET y lo muestra. O pulsa "Obtener QR (GET)". Escanéalo con WhatsApp → Dispositivos vinculados.</li>
       <li><strong>Código de vinculación</strong> — Alternativa al QR: número con código de país, "Obtener código", introdúcelo en WhatsApp → Dispositivos vinculados → Vincular con número.</li>
       <li>Si el canal se <strong>desconecta</strong>, el WS envía <code>channel.status</code> DISCONNECTED; hay que volver a escanear el QR o reconectar.</li>
@@ -80,7 +80,7 @@
     <p style="margin: 0 0 8px 0; font-size: 12px; color: #555;">El Token Issuer Secret protege POST /auth. Project name es el nombre del proyecto (string); Company ID es el UUID de la empresa/tenant y se usa al crear canales y en multitenancy. Un token por backend; se usa como Bearer en todas las peticiones.</p>
     <div class="row">
       <label>Base URL:</label>
-      <input type="text" id="baseUrl" value="http://localhost:3500" />
+      <input type="text" id="baseUrl" value="http://localhost:3000" />
     </div>
     <div class="row">
       <label>Token Issuer Secret (X-Token-Issuer-Key):</label>
@@ -103,21 +103,10 @@
   </div>
 
   <div class="section" id="section2">
-    <h2>2. Canales</h2>
+    <h2>2. Canales (WhatsApp)</h2>
     <div class="row">
-      <label>Tipo:</label>
-      <select id="channelType">
-        <option value="whatsapp">whatsapp</option>
-        <option value="telegram">telegram</option>
-      </select>
       <label>Display name:</label>
       <input type="text" id="channelDisplayName" placeholder="opcional" />
-    </div>
-    <div class="row" id="telegramFields" style="display: none;">
-      <label>Bot token:</label>
-      <input type="text" id="channelBotToken" placeholder="Telegram bot token" style="width: 280px;" />
-      <label>Bot username:</label>
-      <input type="text" id="channelBotUsername" placeholder="ej: mi_bot" />
     </div>
     <div class="row">
       <button id="btnCreateChannel">Crear canal</button>
@@ -137,10 +126,8 @@
     <div class="row">
       <label>Channel ID:</label>
       <input type="text" id="notifChannelId" placeholder="UUID" />
-      <label>channelType:</label>
-      <select id="notifChannelType"><option value="whatsapp">whatsapp</option><option value="telegram">telegram</option></select>
-      <label>recipient:</label>
-      <input type="text" id="notifRecipient" placeholder="tel o externalId" />
+      <label>recipient (número con código de país):</label>
+      <input type="text" id="notifRecipient" placeholder="ej: 584125501208" />
     </div>
     <div class="row">
       <label>Mensaje:</label>
@@ -173,19 +160,8 @@
     </div>
   </div>
 
-  <div class="section">
-    <h2>5. Telegram — Link de activación</h2>
-    <div class="row">
-      <label>Channel ID:</label>
-      <input type="text" id="actChannelId" />
-      <label>externalId:</label>
-      <input type="text" id="actExternalId" placeholder="ej: user-123" />
-      <button id="btnActivationLink">Generar link</button>
-    </div>
-  </div>
-
   <div class="section" id="section6">
-    <h2>6. WebSocket</h2>
+    <h2>5. WebSocket</h2>
     <div class="row">
       <button id="btnWsConnect">Conectar WS</button>
       <button id="btnWsDisconnect" disabled>Desconectar</button>
@@ -204,8 +180,6 @@
     const baseUrlEl = document.getElementById('baseUrl');
     const projectNameEl = document.getElementById('projectName');
     const tokenEl = document.getElementById('token');
-    const channelTypeEl = document.getElementById('channelType');
-    const telegramFieldsEl = document.getElementById('telegramFields');
     const logEl = document.getElementById('log');
 
     function baseUrl() {
@@ -240,7 +214,8 @@
       const res = await fetch(url, opts);
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
-        log('HTTP ' + res.status + ' ' + path + ' → ' + (json.message || json.data?.message || res.statusText), true);
+        const msg = json.message || (json.data && typeof json.data === 'object' && json.data.message) || res.statusText;
+        log('HTTP ' + res.status + ' ' + path + ' → ' + msg, true);
         return { error: true, ...json };
       }
       return json.data !== undefined ? json.data : json;
@@ -289,24 +264,13 @@
     });
 
     // ——— Canales ———
-    channelTypeEl.addEventListener('change', () => {
-      telegramFieldsEl.style.display = channelTypeEl.value === 'telegram' ? 'block' : 'none';
-    });
-
     document.getElementById('btnCreateChannel').addEventListener('click', async () => {
-      const body = {
-        type: channelTypeEl.value,
-        displayName: document.getElementById('channelDisplayName').value.trim() || undefined,
-      };
-      if (body.type === 'telegram') {
-        body.botToken = document.getElementById('channelBotToken').value.trim();
-        body.botUsername = document.getElementById('channelBotUsername').value.trim();
-        if (!body.botToken || !body.botUsername) { log('Telegram: botToken y botUsername requeridos', true); return; }
-      }
+      const displayName = document.getElementById('channelDisplayName').value.trim() || undefined;
+      const body = displayName ? { displayName } : {};
       const data = await api('POST', '/channels', body);
       if (data.error) return;
       const cid = data.channelId || data.id || '';
-      ['channelId', 'notifChannelId', 'logChannelId', 'actChannelId', 'wsChannelId'].forEach(id => {
+      ['channelId', 'notifChannelId', 'logChannelId', 'wsChannelId'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.value = cid;
       });
@@ -350,7 +314,6 @@
     // ——— Notificaciones ———
     document.getElementById('btnEnqueue').addEventListener('click', async () => {
       const channelId = document.getElementById('notifChannelId').value.trim();
-      const channelType = document.getElementById('notifChannelType').value;
       const recipient = document.getElementById('notifRecipient').value.trim();
       const message = document.getElementById('notifMessage').value.trim();
       if (!channelId || !recipient || !message) {
@@ -359,7 +322,6 @@
       }
       const data = await api('POST', '/notifications', {
         channelId,
-        channelType,
         recipient,
         message,
       });
@@ -391,21 +353,6 @@
       const data = await api('POST', '/logs', body);
       if (data && data.error) return;
       logJson('Log encolado', data);
-    });
-
-    // ——— Telegram activation link ———
-    document.getElementById('btnActivationLink').addEventListener('click', async () => {
-      const body = {
-        channelId: document.getElementById('actChannelId').value.trim(),
-        externalId: document.getElementById('actExternalId').value.trim(),
-      };
-      if (!body.channelId || !body.externalId) {
-        log('Faltan channelId o externalId', true);
-        return;
-      }
-      const data = await api('POST', '/telegram/activation-link', body);
-      if (data && data.error) return;
-      logJson('Link de activación', data);
     });
 
     // ——— WebSocket ———
@@ -589,7 +536,6 @@
       socket.on('notification.delivered', (d) => logJson('WS notification.delivered', d));
       socket.on('notification.failed', (d) => logJson('WS notification.failed', d));
       socket.on('channel.limit_reached', (d) => logJson('WS channel.limit_reached', d));
-      socket.on('telegram.recipient.activated', (d) => logJson('WS telegram.recipient.activated', d));
       socket.on('channel.provider_switched', (d) => logJson('WS channel.provider_switched', d));
       socket.on('pong', (d) => logJson('WS pong', d));
       log('Conectando WS...');

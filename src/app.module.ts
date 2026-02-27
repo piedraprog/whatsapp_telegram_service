@@ -11,7 +11,6 @@ import { DatabaseModule } from './shared/database/database.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { ApiKeyGuard } from './modules/auth/infrastructure/http/api-key.guard';
 import { ChannelsModule } from './modules/channels/channels.module';
-import { TelegramRecipientsModule } from './modules/telegram-recipients/telegram-recipients.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { ContingencyModule } from './modules/contingency/contingency.module';
 import { HealthModule } from './modules/health/health.module';
@@ -31,7 +30,6 @@ const nodeEnv = process.env.NODE_ENV || 'development';
     DatabaseModule,
     AuthModule,
     ChannelsModule,
-    TelegramRecipientsModule,
     NotificationsModule,
     ContingencyModule,
     HealthModule,

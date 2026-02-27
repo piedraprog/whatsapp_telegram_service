@@ -1,11 +1,11 @@
 # WhatsApp Notification API
 
-Servicio independiente que expone una **API REST** para enviar notificaciones por **WhatsApp** (y opcionalmente **Telegram**) desde uno o varios backends. Cada backend obtiene un token por empresa (companyId), crea canales (uno por número/cuenta de WhatsApp o por bot de Telegram), vincula el canal (QR o código de vinculación) y envía mensajes mediante cola (BullMQ) con reintentos y TTL.
+Servicio independiente que expone una **API REST** para enviar notificaciones por **WhatsApp** desde uno o varios backends. Cada backend obtiene un token por empresa (companyId), crea canales (uno por sesión/número de WhatsApp), vincula el canal (QR o código de vinculación) y envía mensajes mediante cola (BullMQ) con reintentos y TTL.
 
 **Características principales:**
 
 - **Multitenancy:** cada petición se asocia a un `companyId` (UUID) que viene en el JWT; los canales y jobs son por empresa.
-- **Canales:** un canal = una sesión WhatsApp (o un bot Telegram). Puedes tener varios canales por empresa.
+- **Canales:** un canal = una sesión WhatsApp. Puedes tener varios canales por empresa.
 - **Notificaciones en cola:** al enviar una notificación se encola un job; el worker procesa y reintenta en caso de fallo; opcionalmente se puede marcar como enviado manualmente.
 - **Persistencia:** PostgreSQL para canales, auth state de Baileys y jobs; Redis para la cola.
 - **WebSocket (opcional):** para recibir en tiempo real eventos de QR disponible y cambio de estado del canal (Socket.IO, namespace `/ws`).
@@ -82,7 +82,7 @@ El payload útil está siempre en **`data`**. En errores (4xx/5xx), `status` es 
 | POST | /auth | X-Token-Issuer-Key | Obtener JWT (projectName, companyId) |
 | GET | /health | No | Health check |
 | GET | /ws-info | No | Info del WebSocket |
-| POST | /channels | Bearer | Crear canal (whatsapp/telegram) |
+| POST | /channels | Bearer | Crear canal WhatsApp |
 | GET | /channels | Bearer | Listar canales |
 | GET | /channels/:id/qr | Bearer | Obtener QR para vincular WhatsApp |
 | POST | /channels/:id/pairing-code | Bearer | Solicitar código de vinculación |
@@ -129,9 +129,7 @@ Si recibes **401**: comprueba que `X-Token-Issuer-Key` coincide exactamente con 
   - `Content-Type: application/json`
   - `Authorization: Bearer <token>` (el obtenido en el paso 1).
 - **Body (JSON):**
-  - `type` (string, obligatorio): `"whatsapp"` o `"telegram"`.
   - `displayName` (string, opcional): nombre legible del canal.
-  - Para **telegram:** `botToken` y `botUsername` son obligatorios.
 - **Respuesta exitosa (201):** `data` contiene al menos:
   - `channelId` (string, UUID): usar este ID en todas las operaciones sobre este canal (QR, pairing, status, notificaciones).
   - `status` (string): p. ej. `CONNECTING`, `QR_PENDING`, `CONNECTED`.
@@ -165,8 +163,7 @@ Para saber cuándo el canal está listo: **GET** `{{base_url}}/channels/{{channe
 - **Headers:** `Content-Type: application/json`, `Authorization: Bearer <token>`
 - **Body (JSON):**
   - `channelId` (string, UUID, obligatorio): el ID del canal creado en el paso 2.
-  - `channelType` (string, obligatorio): `"whatsapp"` o `"telegram"`.
-  - `recipient` (string, obligatorio): para WhatsApp, número con código de país (máx. 20 caracteres); para Telegram, identificador del chat (ej. username o chat_id según tu flujo).
+  - `recipient` (string, obligatorio): número con código de país (máx. 20 caracteres).
   - `message` (string, obligatorio): texto del mensaje (máx. 4096 caracteres).
   - `priority` (número, opcional): 1–5.
   - `customTtlMs` (número, opcional): TTL en ms.
@@ -202,7 +199,7 @@ No expongas nunca `NOTIFICATION_SERVICE_TOKEN_ISSUER_SECRET` ni `NOTIFICATION_SE
 1. Al desplegar o al iniciar el backend (o en un job periódico de refresco): llamar a **POST /auth** con `X-Token-Issuer-Key` y body `{ projectName, companyId }`; guardar `response.body.data.data` como API key.
 2. Al dar de alta un nuevo canal en tu app: llamar a **POST /channels** con body `{ type, displayName?, ... }`; guardar `response.body.data.channelId`.
 3. Para vincular WhatsApp: llamar a **GET /channels/:channelId/qr** o **POST /channels/:channelId/pairing-code** según el flujo; mostrar QR o código al usuario.
-4. Para enviar un mensaje: llamar a **POST /notifications** con `{ channelId, channelType, recipient, message, ... }`; opcionalmente guardar `response.body.data.jobId` y consultar **GET /notifications/:jobId/status** o usar **PATCH** para marcar como enviado manualmente.
+4. Para enviar un mensaje: llamar a **POST /notifications** con `{ channelId, recipient, message, ... }`; opcionalmente guardar `response.body.data.jobId` y consultar **GET /notifications/:jobId/status** o usar **PATCH** para marcar como enviado manualmente.
 
 Con esto, un desarrollador o un LLM puede implementar la integración en un backend sin depender de suposiciones sobre rutas, cuerpos o ubicación del token.
 

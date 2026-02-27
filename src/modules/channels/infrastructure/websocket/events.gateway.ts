@@ -169,11 +169,6 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.server.to(this.roomForChannel(payload.channelId)).emit('channel.limit_reached', payload);
   }
 
-  @OnEvent('telegram.recipient.activated')
-  handleTelegramRecipientActivated(payload: { channelId: string }): void {
-    this.server.to(this.roomForChannel(payload.channelId)).emit('telegram.recipient.activated', {});
-  }
-
   @OnEvent('channel.provider_switched')
   handleProviderSwitched(payload: { channelId: string }): void {
     this.server.to(this.roomForChannel(payload.channelId)).emit('channel.provider_switched', {});

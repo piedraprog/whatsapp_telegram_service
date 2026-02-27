@@ -20,18 +20,16 @@ headers {
 
 body:json {
   {
-    "type": "whatsapp",
     "displayName": "Canal principal"
   }
 }
 
 script:post-response {
-  if (res.body && res.body.channelId) {
-    bru.setEnvVar("channel_id", res.body.channelId);
+  if (res.body && res.body.data?.channelId) {
+    bru.setEnvVar("channel_id", res.body.data.channelId);
   }
 }
 
 docs {
-  Crea un canal WhatsApp. Respuesta: channelId, status, message.
-  Opcional: displayName, botToken/botUsername (para telegram). El channelId se guarda en channel_id para otros requests.
+  Crea un canal WhatsApp. Body opcional: displayName. Respuesta: channelId, status, message. El channelId se guarda en channel_id.
 }
