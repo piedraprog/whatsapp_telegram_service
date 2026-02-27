@@ -14,6 +14,7 @@ import { ChannelAuthState } from '../../domain/entities/channel-auth-state.entit
 import { ChannelStatus } from '../../../../shared/enums/channel-status.enum';
 import { ChannelRegistry } from './channel-registry.service';
 import { usePostgresAuthState } from './baileys-auth-state';
+import { createReadableBaileysLogger } from './readable-baileys-logger';
 import { randomDelay, simulateTyping } from './anti-ban.util';
 import { HeartbeatService } from './heartbeat.service';
 
@@ -62,10 +63,12 @@ export class BaileysSessionService implements OnModuleInit {
     const { state, saveCreds } = await usePostgresAuthState(channelId, this.authStateRepo);
 
     // Config mínima al estilo BuilderBot; fireInitQueries: false evita "bad-request" en init queries (fetchProps, etc.).
+    // Logger legible en consola (evita JSON en una sola línea de pino). Compatible en runtime con pino.
     const sock = makeWASocket({
       auth: state,
       printQRInTerminal: false,
       fireInitQueries: false,
+      logger: createReadableBaileysLogger() as Parameters<typeof makeWASocket>[0]['logger'],
     });
 
     this.registry.set(channelId, {
@@ -326,6 +329,26 @@ export class BaileysSessionService implements OnModuleInit {
       }
       this.registry.delete(channelId);
     }
+    await this.clearAppStateSyncKeys(channelId);
     await this.initSession(channelId, companyId);
+  }
+
+  /**
+   * Borra las claves de app-state-sync del canal para forzar un resync completo tras reconexión.
+   * Mitiga "bad decrypt" en regular_low y estado de sesión inconsistente (p. ej. "No session record").
+   */
+  private async clearAppStateSyncKeys(channelId: string): Promise<void> {
+    try {
+      await this.authStateRepo
+        .createQueryBuilder()
+        .delete()
+        .from(ChannelAuthState)
+        .where('channelId = :channelId', { channelId })
+        .andWhere('key LIKE :pattern', { pattern: 'app-state-sync-%' })
+        .execute();
+      this.logger.debug(`App-state-sync keys cleared for channel ${channelId} before reconnect`);
+    } catch (err) {
+      this.logger.warn(err, `Could not clear app-state-sync keys for channel ${channelId}`);
+    }
   }
 }
