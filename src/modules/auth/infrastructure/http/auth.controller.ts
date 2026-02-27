@@ -27,8 +27,8 @@ export class AuthController {
       throw new UnauthorizedException('Token generation is not configured (JWT_SECRET missing)');
     }
 
-    const { projectName } = body;
-    const payload = { projectName, sub: projectName };
+    const { projectName, companyId } = body;
+    const payload = { projectName, sub: companyId };
 
     const apiKey = this.jwtService.sign(payload, {
       algorithm: 'HS384',

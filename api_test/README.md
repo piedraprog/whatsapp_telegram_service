@@ -11,8 +11,9 @@ Página sencilla para probar toda la API del servicio (REST + WebSocket).
 3. **Base URL**: por defecto `http://localhost:3500`. Cámbialo si tu API corre en otro host/puerto.
 4. **Token (un token por proyecto)**:
    - **Token Issuer Secret**: el valor de `TOKEN_ISSUER_SECRET` de tu `.env`. Solo quien conozca este secreto puede pedir un token (protege POST /auth).
-   - **Project name**: UUID del proyecto/backend (ej. `00000000-0000-4000-a000-000000000001`). Se usa como `companyId` en la BD.
-   - Pulsa "Obtener token". El JWT se rellena en "Token (Bearer)" y se usa en **todas** las peticiones (canales, notificaciones, WS, logs). No se genera por canal ni por acción.
+   - **Project name**: nombre del proyecto/backend (string, ej. `rifaexpress-backend`, `seltly-backend`). Solo identificador legible.
+   - **Company ID**: UUID de la empresa/tenant (ej. `00000000-0000-4000-a000-000000000001`). Se usa como `companyId` en canales, notificaciones y multitenancy; al crear un canal siempre se usa este UUID.
+   - Pulsa "Obtener token". El JWT se rellena en "Token (Bearer)" y se usa en **todas** las peticiones. No se genera por canal ni por acción.
 5. **Canales**: crea un canal (WhatsApp o Telegram). Al crearlo se rellenan los IDs en Notificaciones, Logs, Telegram y WebSocket.
 6. **WebSocket**: "Conectar WS" usa el token actual; luego "Subscribe" con el Channel ID para recibir eventos (QR, status, notification.delivered/failed, etc.).
 7. **Notificaciones**: encola un mensaje; el Job ID se rellena para consultar "Ver estado del job".

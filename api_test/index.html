@@ -28,7 +28,7 @@
   <div class="section" style="background: #e8f4fd; border: 1px solid #b8d4e8;">
     <h2>Flujo de prueba (WhatsApp)</h2>
     <ol style="margin: 8px 0; padding-left: 20px;">
-      <li><strong>Un token por proyecto</strong> — En "1. Base URL y Token" pon el <strong>Token Issuer Secret</strong> (el de tu .env <code>TOKEN_ISSUER_SECRET</code>; solo tú lo tienes) y el <strong>Project name</strong> (UUID del proyecto/backend). Pulsa "Obtener token". Ese token se usa en <em>todas</em> las peticiones (canales, notificaciones, WS); no se pide por canal.</li>
+      <li><strong>Un token por proyecto</strong> — En "1. Base URL y Token" pon el <strong>Token Issuer Secret</strong> (TOKEN_ISSUER_SECRET de tu .env), el <strong>Project name</strong> (string, ej. rifaexpress-backend) y el <strong>Company ID</strong> (UUID de la empresa/tenant; se usa en canales y multitenancy). Pulsa "Obtener token". Ese token se usa en todas las peticiones.</li>
       <li><strong>Conectar WS</strong> — Para recibir eventos (QR nuevo, desconexión, etc.).</li>
       <li><strong>Crear canal</strong> — Tipo WhatsApp. El <strong>Channel ID</strong> se rellena solo. Si WS está conectado, se hace auto-subscribe.</li>
       <li><strong>QR</strong> — Por <strong>GET /channels/:id/qr</strong>. El WS envía <code>channel.qr_available</code> cuando hay QR; la página pide el QR por GET y lo muestra. O pulsa "Obtener QR (GET)". Escanéalo con WhatsApp → Dispositivos vinculados.</li>
@@ -77,7 +77,7 @@
 
   <div class="section">
     <h2>1. Base URL y Token (un token por proyecto)</h2>
-    <p style="margin: 0 0 8px 0; font-size: 12px; color: #555;">El Token Issuer Secret protege POST /auth; solo quien lo conozca puede pedir un token. Un token por backend (ej. rifaexpress-backend, seltly-backend); se guarda y se usa como Bearer en todas las peticiones.</p>
+    <p style="margin: 0 0 8px 0; font-size: 12px; color: #555;">El Token Issuer Secret protege POST /auth. Project name es el nombre del proyecto (string); Company ID es el UUID de la empresa/tenant y se usa al crear canales y en multitenancy. Un token por backend; se usa como Bearer en todas las peticiones.</p>
     <div class="row">
       <label>Base URL:</label>
       <input type="text" id="baseUrl" value="http://localhost:3500" />
@@ -88,8 +88,12 @@
       <button type="button" id="btnToggleIssuerSecret" title="Mostrar/ocultar">Mostrar</button>
     </div>
     <div class="row">
-      <label>Project name (UUID del proyecto/backend):</label>
-      <input type="text" id="projectName" value="00000000-0000-4000-a000-000000000001" placeholder="Debe ser un UUID válido" style="width: 320px;" />
+      <label>Project name (nombre del proyecto, ej. rifaexpress-backend):</label>
+      <input type="text" id="projectName" value="api-test-frontend" placeholder="Ej. rifaexpress-backend" style="width: 240px;" />
+    </div>
+    <div class="row">
+      <label>Company ID (UUID de la empresa/tenant, para canales y multitenancy):</label>
+      <input type="text" id="companyId" value="00000000-0000-4000-a000-000000000001" placeholder="UUID v4" style="width: 320px;" />
       <button id="btnGetToken">Obtener token</button>
     </div>
     <div class="row">
@@ -250,12 +254,15 @@
       tokenIssuerSecretEl.nextElementSibling.textContent = isPass ? 'Ocultar' : 'Mostrar';
     });
 
+    const companyIdEl = document.getElementById('companyId');
     document.getElementById('btnGetToken').addEventListener('click', async () => {
       const projectName = projectNameEl.value.trim();
+      const companyId = companyIdEl.value.trim();
       const issuerSecret = tokenIssuerSecretEl.value.trim();
-      if (!projectName) { log('Indica Project name (UUID)', true); return; }
+      if (!projectName) { log('Indica Project name (string)', true); return; }
+      if (!companyId) { log('Indica Company ID (UUID de la empresa/tenant)', true); return; }
       if (!issuerSecret) {
-        log('Indica Token Issuer Secret (el de TOKEN_ISSUER_SECRET en tu .env). Sin él no se puede pedir un token.', true);
+        log('Indica Token Issuer Secret (TOKEN_ISSUER_SECRET de tu .env).', true);
         return;
       }
       const res = await fetch(baseUrl() + '/auth', {
@@ -264,7 +271,7 @@
           'Content-Type': 'application/json',
           'X-Token-Issuer-Key': issuerSecret,
         },
-        body: JSON.stringify({ projectName }),
+        body: JSON.stringify({ projectName, companyId }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
