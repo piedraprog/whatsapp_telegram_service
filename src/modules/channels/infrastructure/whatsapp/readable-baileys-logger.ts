@@ -1,6 +1,7 @@
 /**
  * Logger con salida legible en consola para Baileys (reemplaza el pino por defecto que imprime JSON en una línea).
  * Compatible con la interfaz que makeWASocket espera (level, child, trace, debug, info, warn, error).
+ * En mensajes de ciclo de conexión no imprime el JSON completo para mantener logs legibles con varios canales.
  */
 
 const LEVELS = ['trace', 'debug', 'info', 'warn', 'error'] as const;
@@ -15,6 +16,16 @@ const LEVEL_COLORS: Record<LevelName, string> = {
 };
 const RESET = '\x1b[0m';
 
+/** Mensajes de Baileys que no necesitan el payload completo (evita JSON verbose en conexión). */
+const CONNECTION_LOG_SUMMARY = new Set([
+  'connected to WA',
+  'logging in...',
+  'opened connection to WA',
+  'handled 0 offline messages/notifications',
+]);
+const CONNECTION_LOG_PATTERN =
+  /^(handled \d+ offline messages\/notifications|[\d]+ pre-keys found on server)$/;
+
 function formatTime(): string {
   return new Date().toISOString();
 }
@@ -28,6 +39,10 @@ function formatPayload(obj: unknown): string {
   }
 }
 
+function isConnectionSummaryMessage(text: string): boolean {
+  return CONNECTION_LOG_SUMMARY.has(text) || CONNECTION_LOG_PATTERN.test(text);
+}
+
 function log(
   level: LevelName,
   bindings: Record<string, unknown>,
@@ -35,20 +50,29 @@ function log(
   msg?: string,
 ): void {
   const time = formatTime();
-  const prefix = bindings.class ? `[${bindings.class}]` : '[baileys]';
+  const classPart = bindings.class ? `[${bindings.class}]` : '[baileys]';
+  const channelPart =
+    typeof bindings.channelId === 'string' && bindings.channelId
+      ? `[canal ${bindings.channelId.slice(0, 8)}…]`
+      : '';
+  const prefix = `${classPart}${channelPart}`;
   const color = LEVEL_COLORS[level];
   const levelStr = level.toUpperCase().padEnd(5);
 
   let text: string;
   let extra = '';
   if (typeof msgOrObj === 'object' && msgOrObj !== null && typeof msg === 'string') {
-    extra = formatPayload(msgOrObj);
     text = msg;
+    if (!isConnectionSummaryMessage(msg)) {
+      extra = formatPayload(msgOrObj);
+    }
   } else if (typeof msgOrObj === 'string') {
     text = msgOrObj;
   } else {
     text = '';
-    extra = formatPayload(msgOrObj);
+    if (typeof msgOrObj !== 'string') {
+      extra = formatPayload(msgOrObj);
+    }
   }
 
   const line = `${color}[${time}] ${levelStr} ${prefix} ${text}${extra}${RESET}`;
@@ -106,7 +130,12 @@ export interface PinoLikeLogger {
 /**
  * Crea un logger con salida legible para usar en makeWASocket.
  * Usar en desarrollo para no tener líneas JSON apelmazadas.
+ * @param channelId - Si se pasa, los logs de conexión incluyen un prefijo corto del canal para identificar sesiones.
  */
-export function createReadableBaileysLogger(): PinoLikeLogger {
-  return createReadableLogger({ class: 'baileys' });
+export function createReadableBaileysLogger(channelId?: string): PinoLikeLogger {
+  const bindings: Record<string, unknown> = { class: 'baileys' };
+  if (channelId) {
+    bindings.channelId = channelId;
+  }
+  return createReadableLogger(bindings);
 }

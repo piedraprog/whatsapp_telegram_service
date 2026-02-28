@@ -6,7 +6,17 @@ dist
 *.md
 .vscode
 .agent
+.agent-transcripts
+.cursor
 coverage
 test
 *.spec.ts
 .husky
+bruno
+api_test
+scripts
+*.log
+npm-debug.log*
+.npm
+.DS_Store
+*.local

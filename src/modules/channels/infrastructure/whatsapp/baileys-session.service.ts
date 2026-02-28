@@ -17,6 +17,7 @@ import { usePostgresAuthState } from './baileys-auth-state';
 import { createReadableBaileysLogger } from './readable-baileys-logger';
 import { randomDelay, simulateTyping } from './anti-ban.util';
 import { HeartbeatService } from './heartbeat.service';
+import { whatsappConfig } from '../../../../shared/config/whatsapp.config';
 
 const QR_EXPIRATION_SEC = 20;
 const HEARTBEAT_INTERVAL_MS = 30_000;
@@ -68,7 +69,9 @@ export class BaileysSessionService implements OnModuleInit {
       auth: state,
       printQRInTerminal: false,
       fireInitQueries: false,
-      logger: createReadableBaileysLogger() as Parameters<typeof makeWASocket>[0]['logger'],
+      logger: createReadableBaileysLogger(channelId) as Parameters<
+        typeof makeWASocket
+      >[0]['logger'],
     });
 
     this.registry.set(channelId, {
@@ -97,15 +100,16 @@ export class BaileysSessionService implements OnModuleInit {
         this.clearReconnectTimeout(channelId);
         this.clearHeartbeatInterval(channelId);
         this.registry.clearQr(channelId);
-        this.logger.log(`Canal ${channelId} conectado (connection open)`);
-        this.registry.updateStatus(channelId, ChannelStatus.CONNECTED);
-        this.registry.updateHeartbeat(channelId);
-        await this.channelRepo.update({ id: channelId }, { status: ChannelStatus.CONNECTED });
-        this.startHeartbeat(channelId);
         const channel = await this.channelRepo.findOne({
           where: { id: channelId },
           select: ['phoneNumber'],
         });
+        const phoneLabel = channel?.phoneNumber ? ` | ${channel.phoneNumber}` : '';
+        this.logger.log(`Canal ${channelId}${phoneLabel} | conexión abierta`);
+        this.registry.updateStatus(channelId, ChannelStatus.CONNECTED);
+        this.registry.updateHeartbeat(channelId);
+        await this.channelRepo.update({ id: channelId }, { status: ChannelStatus.CONNECTED });
+        this.startHeartbeat(channelId);
         this.eventEmitter.emit(CHANNEL_STATUS_EVENT, {
           channelId,
           companyId,
@@ -250,7 +254,13 @@ export class BaileysSessionService implements OnModuleInit {
 
     await simulateTyping(entry.socket, jid);
 
-    return entry.socket.sendMessage(jid, { text: message });
+    const result = await entry.socket.sendMessage(jid, { text: message });
+    if (whatsappConfig.debugMessages) {
+      this.logger.debug(
+        `Mensaje enviado | canal ${channelId} | destinatario ${recipient} | key: ${(result as { key?: { id?: string } })?.key?.id ?? 'n/a'}`,
+      );
+    }
+    return result;
   }
 
   /**

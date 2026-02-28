@@ -4,6 +4,8 @@ export interface WhatsAppConfig {
   retryDelay: number;
   defaultRecipients: string[];
   enableAutoReconnect: boolean;
+  /** Si true, se registra envío (y recepción si aplica) de mensajes a nivel debug. Desactivar en producción. */
+  debugMessages: boolean;
 }
 
 export const whatsappConfig: WhatsAppConfig = {
@@ -12,4 +14,5 @@ export const whatsappConfig: WhatsAppConfig = {
   retryDelay: parseInt(process.env.WHATSAPP_RETRY_DELAY || '5000'),
   defaultRecipients: process.env.WHATSAPP_DEFAULT_RECIPIENTS?.split(',') || [],
   enableAutoReconnect: process.env.WHATSAPP_ENABLE_AUTO_RECONNECT === 'true',
+  debugMessages: process.env.BAILEYS_DEBUG_MESSAGES === 'true',
 };

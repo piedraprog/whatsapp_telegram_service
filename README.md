@@ -39,10 +39,12 @@ Copia `env.example` a `.env` (o `.env.development`) y rellena los valores. **Req
 | `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD` | PostgreSQL |
 | `REDIS_HOST`, `REDIS_PORT` | Redis (cola BullMQ) |
 | `JWT_SECRET` | Secreto para firmar JWTs (mín. 32 caracteres) |
-| `TOKEN_ISSUER_SECRET` | Solo quien envíe este valor en `X-Token-Issuer-Key` puede pedir un token en POST /auth (mín. 32 caracteres) |
+| `TOKEN_ISSUER_SECRET` | **Solo para el creador/mantenedor de esta API.** Se usa en POST /auth (header `X-Token-Issuer-Key`) para emitir JWTs. **No se comparte con los backends**; se gestiona de forma manual. Mín. 32 caracteres. |
 | `ENCRYPTION_KEY` | Clave de cifrado (mín. 32 caracteres) |
 
-Opcionales: `PORT` (default 3000), `NODE_ENV`.
+**Flujo de credenciales:** tú (dueño de la API) usas `TOKEN_ISSUER_SECRET` para generar JWTs con POST /auth o en un proceso de setup. Lo que compartes con cada backend es la **API Key** (el JWT) y la URL base; los backends **no** reciben ni usan el Token Issuer Secret.
+
+Opcionales: `PORT` (default 3000), `NODE_ENV`. Para logs: `BAILEYS_LOG_LEVEL` (`trace`|`debug`|`info`|`warn`|`error`, default `info`); `BAILEYS_DEBUG_MESSAGES=true` registra envío de mensajes a nivel debug (útil en desarrollo, desactivar en producción).
 
 ### 3. Base de datos y Redis
 
@@ -59,6 +61,21 @@ bun run start:dev
 ```
 
 La API quedará en `http://localhost:3000` (o el `PORT` configurado).
+
+### 5. Docker (opcional)
+
+La imagen usa **Bun** (en lugar de Node/npm): más ligero y rápido. Para construir lo más rápido posible, usa **BuildKit** (cache de Bun entre builds; las dependencias no se vuelven a descargar si `package.json` y `bun.lock` no cambian):
+
+```bash
+DOCKER_BUILDKIT=1 docker compose build
+```
+
+Requisitos para `docker compose up`:
+
+- **`.env`** debe existir en la raíz (el servicio `app` usa `env_file: .env`). Si no existe, las variables no se cargarán.
+- **`init.sql`** debe existir si usas el volumen de Postgres (`./init.sql:/docker-entrypoint-initdb.d/init.sql`); si falta, el arranque de Postgres puede fallar o no ejecutar el init.
+
+Para levantar todo: `docker compose up -d`.
 
 ---
 
@@ -104,23 +121,20 @@ Esta sección describe **paso a paso** cómo integrar este servicio en tu backen
 ### Requisitos previos en tu backend
 
 - Poder hacer HTTP (fetch, axios, etc.) a la URL base del servicio (ej. `https://notifications.midominio.com`).
-- Tener dos secretos configurados solo en el backend (nunca en el frontend):
-  - **TOKEN_ISSUER_SECRET:** el mismo valor que `TOKEN_ISSUER_SECRET` del .env del servicio de notificaciones. Se usa solo para obtener el JWT.
-  - **JWT / API token:** el token que devuelve POST /auth. Se guarda en env (ej. `NOTIFICATION_SERVICE_API_KEY`) y se envía en todas las peticiones protegidas.
+- Tener configurado en el backend (nunca en el frontend):
+  - **URL base** del servicio de notificaciones (`NOTIFICATION_SERVICE_BASE_URL`).
+  - **API Key (JWT)** que te entrega el responsable de la API de notificaciones (`NOTIFICATION_SERVICE_API_KEY`). Ese JWT se obtiene con POST /auth o en un proceso de setup; **solo el creador de la API tiene el secreto para generarlo** y es quien te comparte el token, no el secreto.
 
-### Paso 1: Obtener el token (una vez por proyecto/empresa)
+### Paso 1: Obtener la API Key (JWT) para tu backend
 
-- **Endpoint:** `POST {{base_url}}/auth`
-- **Headers obligatorios:**
-  - `Content-Type: application/json`
-  - `X-Token-Issuer-Key: <TOKEN_ISSUER_SECRET>` (el valor de tu variable de entorno, no el JWT).
-- **Body (JSON):**
-  - `projectName` (string, obligatorio): identificador legible del backend (ej. `"rifaexpress-backend"`).
-  - `companyId` (string, obligatorio): UUID v4 de la empresa/tenant (ej. `"550e8400-e29b-41d4-a716-446655440000"`). Este mismo ID se usará como dueño de canales y notificaciones.
-- **Respuesta exitosa (200):** el cuerpo está envuelto en `{ status, statusCode, message, data }`. El **JWT está en `data.data`** (string). Es decir: `response.body.data.data` es el token.
-- **Qué hacer:** guardar ese string en una variable de entorno del backend (ej. `NOTIFICATION_SERVICE_API_KEY`). Ese token se usará en el header `Authorization: Bearer <token>` en todos los endpoints siguientes. No hace falta llamar a /auth en cada request; el token puede renovarse solo cuando se despliegue de nuevo o se invalide.
+La **API Key** es un JWT que te debe proporcionar el **responsable de la API de notificaciones**. Él la genera usando POST /auth (con un secreto que solo él maneja) o mediante un flujo de setup, y te entrega el token listo para usar.
 
-Si recibes **401**: comprueba que `X-Token-Issuer-Key` coincide exactamente con `TOKEN_ISSUER_SECRET` del servicio.
+- **Si eres el responsable de la API** y debes generar el JWT para un backend:
+  - **Endpoint:** `POST {{base_url}}/auth`
+  - **Headers:** `Content-Type: application/json`, `X-Token-Issuer-Key: <TOKEN_ISSUER_SECRET>` (valor de tu .env, **no compartas este secreto**).
+  - **Body (JSON):** `projectName` (string), `companyId` (string, UUID v4 de la empresa).
+  - **Respuesta (200):** el JWT está en `data.data`. Ese valor es lo que compartes con el backend como `NOTIFICATION_SERVICE_API_KEY`.
+- **Si integras un backend:** pide al responsable de la API la **API Key (JWT)** y la URL base; configúralas como `NOTIFICATION_SERVICE_API_KEY` y `NOTIFICATION_SERVICE_BASE_URL`. Usa el JWT en `Authorization: Bearer <token>` en todas las peticiones protegidas. No necesitas ni debes tener el Token Issuer Secret.
 
 ### Paso 2: Crear un canal
 
@@ -180,12 +194,13 @@ Guarda **`data.jobId`** si quieres mostrar el estado del envío al usuario o rei
 
 ### Variables de entorno que debe tener tu backend
 
-- `NOTIFICATION_SERVICE_BASE_URL`: URL base del servicio (ej. `https://notifications.midominio.com`).
-- `NOTIFICATION_SERVICE_TOKEN_ISSUER_SECRET`: secreto para POST /auth (mismo valor que `TOKEN_ISSUER_SECRET` del servicio).
-- `NOTIFICATION_SERVICE_API_KEY`: JWT devuelto por POST /auth; se envía como `Authorization: Bearer <NOTIFICATION_SERVICE_API_KEY>` en todos los endpoints protegidos.
-- `NOTIFICATION_SERVICE_COMPANY_ID`: UUID v4 de la empresa; se envía en el body de POST /auth como `companyId`.
+| Variable | Descripción |
+|----------|-------------|
+| `NOTIFICATION_SERVICE_BASE_URL` | URL base del servicio (ej. `http://localhost:3000` o `https://notifications.midominio.com`). |
+| `NOTIFICATION_SERVICE_API_KEY` | **JWT** que te entrega el responsable de la API (obtenido por él vía POST /auth o setup). Se envía como `Authorization: Bearer <NOTIFICATION_SERVICE_API_KEY>` en todos los endpoints protegidos. **Este es el valor que se comparte con los backends.** |
+| `NOTIFICATION_SERVICE_COMPANY_ID` | UUID v4 de la empresa; solo necesario si tu backend llama a POST /auth (p. ej. en setup propio); si ya te dieron el JWT, no hace falta. |
 
-No expongas nunca `NOTIFICATION_SERVICE_TOKEN_ISSUER_SECRET` ni `NOTIFICATION_SERVICE_API_KEY` al frontend.
+**Importante:** el **Token Issuer Secret** (`TOKEN_ISSUER_SECRET` en el .env de la API) es **solo para el creador de la API de notificaciones**; no se comparte con los backends. Los backends solo reciben y usan `NOTIFICATION_SERVICE_API_KEY` (el JWT). No expongas la API Key al frontend.
 
 ### Errores habituales y cómo interpretarlos
 
@@ -196,10 +211,10 @@ No expongas nunca `NOTIFICATION_SERVICE_TOKEN_ISSUER_SECRET` ni `NOTIFICATION_SE
 
 ### Resumen de flujo para implementar en código
 
-1. Al desplegar o al iniciar el backend (o en un job periódico de refresco): llamar a **POST /auth** con `X-Token-Issuer-Key` y body `{ projectName, companyId }`; guardar `response.body.data.data` como API key.
-2. Al dar de alta un nuevo canal en tu app: llamar a **POST /channels** con body `{ type, displayName?, ... }`; guardar `response.body.data.channelId`.
-3. Para vincular WhatsApp: llamar a **GET /channels/:channelId/qr** o **POST /channels/:channelId/pairing-code** según el flujo; mostrar QR o código al usuario.
-4. Para enviar un mensaje: llamar a **POST /notifications** con `{ channelId, recipient, message, ... }`; opcionalmente guardar `response.body.data.jobId` y consultar **GET /notifications/:jobId/status** o usar **PATCH** para marcar como enviado manualmente.
+1. **API Key:** el responsable de la API te entrega el JWT (o lo generas tú con POST /auth si eres el dueño). Lo guardas en `NOTIFICATION_SERVICE_API_KEY` y lo usas como `Authorization: Bearer <token>`.
+2. Al dar de alta un nuevo canal: **POST /channels** con body `{ displayName? }`; guardar `data.channelId`.
+3. Para vincular WhatsApp: **GET /channels/:channelId/qr** o **POST /channels/:channelId/pairing-code**; mostrar QR o código al usuario.
+4. Para enviar un mensaje: **POST /notifications** con `{ channelId, recipient, message, ... }`; opcionalmente guardar `data.jobId` y consultar **GET /notifications/:jobId/status** o **PATCH** para marcar como enviado manualmente.
 
 Con esto, un desarrollador o un LLM puede implementar la integración en un backend sin depender de suposiciones sobre rutas, cuerpos o ubicación del token.
 
@@ -207,14 +222,62 @@ Con esto, un desarrollador o un LLM puede implementar la integración en un back
 
 ## WebSocket (opcional)
 
-Para recibir en tiempo real el QR y los cambios de estado del canal:
+El servicio expone eventos en tiempo real mediante **Socket.IO** (namespace `/ws`). Es la forma recomendada de recibir cambios de estado del canal, límites alcanzados y resultado de envíos sin hacer polling a la API REST.
 
-- **URL:** `{{base_url}}/ws` (Socket.IO).
-- **Autenticación:** al conectar, enviar el JWT en `auth.token` o en header `Authorization: Bearer <token>`.
-- **Suscribirse a un canal:** emitir evento `subscribe` con payload `{ channelId: "<uuid>" }`.
-- **Eventos que emite el servidor:** `channel.qr_available` (cuando hay QR), `channel.status` (cambios de estado), `channel.pairing_code` (código de vinculación).
+### Cómo conectarse
 
-Detalles adicionales: **GET** `{{base_url}}/ws-info` (ruta pública).
+| Aspecto | Detalle |
+|--------|---------|
+| **URL** | `{{base_url}}/ws` (Socket.IO) |
+| **Autenticación** | Al conectar, enviar el JWT en `auth.token` (objeto de handshake) o en header `Authorization: Bearer <token>`. Sin token válido la conexión se rechaza con código `4401`. |
+| **Suscribirse a un canal** | Emitir evento `subscribe` con payload `{ channelId: "<uuid>" }`. Solo recibirás eventos de los canales a los que te hayas suscrito. |
+| **Desuscribirse** | Emitir evento `unsubscribe` con payload `{ channelId: "<uuid>" }`. |
+| **Ping / Pong** | Emitir `ping`; el servidor responde con `pong` y `{ timestamp: string }`. |
+
+Info de conexión (pública): **GET** `{{base_url}}/ws-info`.
+
+### Eventos que emite el servidor
+
+Tras suscribirte a un `channelId`, el servidor emite los siguientes eventos a la sala de ese canal. Escucha estos nombres de evento en tu cliente Socket.IO.
+
+#### Canal: QR y vinculación
+
+| Evento | Cuándo se emite | Payload (lo que recibes) |
+|--------|------------------|---------------------------|
+| `channel.qr_available` | Hay un nuevo QR disponible para escanear. | `{ channelId: string }`. Para obtener la imagen: **GET** `{{base_url}}/channels/:channelId/qr`. |
+| `channel.pairing_code` | Se generó un código de vinculación (pairing). | `{ channelId: string, pairingCode: string }`. |
+| `channel.status` | Cambio de estado de la sesión WhatsApp (conectada, desconectada, QR pendiente). | `{ status: "CONNECTED" \| "DISCONNECTED" \| "QR_PENDING", phoneNumber?: string }`. |
+| `channel.provider_switched` | El proveedor/capa del canal cambió (uso interno). | `{}`. |
+
+**Uso típico:** Mostrar badge verde/rojo en el admin según `channel.status` (`CONNECTED` / `DISCONNECTED`) sin refrescar la página.
+
+#### Canal: límites
+
+| Evento | Cuándo se emite | Payload (lo que recibes) |
+|--------|------------------|---------------------------|
+| `channel.limit_reached` | Se alcanzó un límite de envío (warm-up diario o política Meta por destinatario). | `{ channelId: string, companyId: string, limitType: "warmup" \| "meta_policy", currentCount: number, dailyLimit: number, message: string }`. |
+
+**Uso típico:** Avisar al admin de que no se pueden enviar más mensajes (hasta el siguiente día o hasta que se cumplan las políticas).
+
+#### Notificaciones (envío)
+
+| Evento | Cuándo se emite | Payload (lo que recibes) |
+|--------|------------------|---------------------------|
+| `notification.delivered` | Un mensaje se entregó correctamente. | `{ jobId: string, recipient: string, deliveredAt: string }`. |
+| `notification.failed` | Un envío falló (expirado, rate limit, canal desconectado, error de envío). | `{ jobId: string, recipient: string, error: string, reason: "EXPIRED" \| "SEND_ERROR" \| "CHANNEL_DISCONNECTED" \| "RATE_LIMITED" }`. |
+
+**Uso típico:** Actualizar en tiempo real el estado del job en la UI (entregado / fallido) y mostrar el motivo en errores.
+
+### Resumen: eventos para integración (PRD / backends)
+
+Para que un backend (p. ej. RifaExpress) propague estos eventos al frontend:
+
+1. **Conexión:** Cliente Socket.IO a `{{NOTIFICATION_SERVICE_BASE_URL}}/ws` con el JWT en `auth.token` (o `Authorization: Bearer <token>`).
+2. **Suscripción:** Por cada canal de la empresa, `socket.emit('subscribe', { channelId })`.
+3. **Escucha:** Registrar listeners para `channel.status`, `channel.limit_reached`, `notification.delivered`, `notification.failed` (y opcionalmente `channel.qr_available`, `channel.pairing_code`).
+4. **Propagación al frontend:** Al recibir cualquiera de estos eventos, el backend puede reenviarlos por su propio WebSocket o sistema de notificaciones internas para que el admin vea cambios en tiempo real (badge de sesión, alertas de límite, resultado de envío).
+
+No es necesario hacer polling a **GET /health** para el estado del canal; el WebSocket ya entrega `channel.status`. El endpoint `/health` solo indica que la API responde (`status: "ok"`).
 
 ---
 
@@ -287,9 +350,9 @@ flowchart TB
   Baileys <-->|"Web/WhatsApp"| WA[Servidores WhatsApp]
 ```
 
-- **Backends**: obtienen un JWT con `POST /auth` (header `X-Token-Issuer-Key` + body `projectName`, `companyId`) y usan ese token como `Authorization: Bearer` en el resto de peticiones.
+- **Backends**: usan un JWT (API Key) que les entrega el responsable de la API. El JWT se genera con `POST /auth` (solo el dueño de la API usa `X-Token-Issuer-Key`); los backends envían ese token como `Authorization: Bearer` en todas las peticiones.
 - **REST**: crea canales, devuelve QR/pairing, encola notificaciones, consulta estado.
-- **WebSocket**: opcional; para recibir `channel.qr_available`, `channel.status`, `notification.delivered`/`failed`.
+- **WebSocket**: opcional; para recibir en tiempo real `channel.qr_available`, `channel.status`, `channel.limit_reached`, `notification.delivered`/`failed` (ver sección WebSocket).
 - **Workers**: consumen la cola (Redis); por cada job llaman a Baileys para enviar el mensaje; cooldown y rate limit por destinatario.
 - **PostgreSQL**: canales, credenciales/sesión de Baileys por canal, registro de jobs.
 
@@ -297,6 +360,7 @@ flowchart TB
 
 ```mermaid
 sequenceDiagram
+  participant Owner as Responsable API
   participant Backend as Tu backend
   participant API as API REST
   participant WS as WebSocket
@@ -305,10 +369,11 @@ sequenceDiagram
   participant Baileys as Baileys
   participant WA as WhatsApp
 
-  Note over Backend,WA: 1. Obtener token (una vez por proyecto)
-  Backend->>API: POST /auth<br/>X-Token-Issuer-Key, { projectName, companyId }
-  API-->>Backend: 200 { data: { data: "JWT" } }
-  Note over Backend: Guardar JWT en env (Bearer para todo)
+  Note over Owner,WA: 1. El responsable de la API genera el JWT (POST /auth) y lo entrega al backend.
+  Owner->>API: POST /auth<br/>X-Token-Issuer-Key, { projectName, companyId }
+  API-->>Owner: 200 { data: { data: "JWT" } }
+  Owner->>Backend: Entrega JWT (NOTIFICATION_SERVICE_API_KEY)
+  Note over Backend: Backend usa Bearer JWT en todas las peticiones
 
   Note over Backend,WA: 2. Crear canal y vincular WhatsApp
   Backend->>API: POST /channels { displayName? }<br/>Authorization: Bearer JWT
@@ -335,6 +400,12 @@ sequenceDiagram
 ```
 
 Orden típico: **token** → **crear canal** → **obtener QR** (o pairing code) → usuario vincula el número en WhatsApp → cuando el canal está **CONNECTED**, el backend hace **POST /notifications**; el job se procesa en segundo plano y puede consultarse con **GET /notifications/:jobId/status**.
+
+---
+
+## Edge cases y situaciones límite
+
+Para escenarios que quizá no hayas considerado (canal desconectado con mensajes en cola, WebSocket caído, expiración de jobs, rate limits, eliminación de canal con cola llena, etc.), ver **[docs/edge-cases.md](docs/edge-cases.md)**.
 
 ---
 
