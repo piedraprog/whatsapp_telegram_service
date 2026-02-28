@@ -12,6 +12,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Server } from 'socket.io';
 import type { Socket } from 'socket.io';
 import type {
+  ChannelIncomingEventPayload,
   ChannelLimitReachedEvent,
   ChannelPairingCodeEvent,
   ChannelQrEvent,
@@ -172,5 +173,14 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @OnEvent('channel.provider_switched')
   handleProviderSwitched(payload: { channelId: string }): void {
     this.server.to(this.roomForChannel(payload.channelId)).emit('channel.provider_switched', {});
+  }
+
+  /** Mensajes recibidos, presencia/typing, etc. Solo se reenvía por WS; no hay cola Redis. */
+  @OnEvent('channel.incoming_event')
+  handleIncomingEvent(payload: ChannelIncomingEventPayload): void {
+    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.incoming_event', {
+      event: payload.event,
+      data: payload.data,
+    });
   }
 }

@@ -266,8 +266,9 @@ Tras suscribirte a un `channelId`, el servidor emite los siguientes eventos a la
 | `channel.pairing_code` | Se generó un código de vinculación (pairing). | `{ channelId: string, pairingCode: string }`. |
 | `channel.status` | Cambio de estado de la sesión WhatsApp (conectada, desconectada, QR pendiente). | `{ status: "CONNECTED" \| "DISCONNECTED" \| "QR_PENDING", phoneNumber?: string }`. |
 | `channel.provider_switched` | El proveedor/capa del canal cambió (uso interno). | `{}`. |
+| `channel.incoming_event` | Evento entrante (mensaje recibido, presencia/typing, etc.). No se usa cola Redis; solo se reenvía por WS. | `{ event: string, data: unknown }`. `event` puede ser `messages.upsert`, `messages.update`, `chats.update`, etc. |
 
-**Uso típico:** Mostrar badge verde/rojo en el admin según `channel.status` (`CONNECTED` / `DISCONNECTED`) sin refrescar la página.
+**Uso típico:** Mostrar badge verde/rojo en el admin según `channel.status` (`CONNECTED` / `DISCONNECTED`) sin refrescar la página. Escuchar `channel.incoming_event` si quieres reaccionar a mensajes entrantes o a que alguien esté escribiendo (presencia).
 
 #### Canal: límites
 

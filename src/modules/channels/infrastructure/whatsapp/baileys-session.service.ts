@@ -19,6 +19,8 @@ import { randomDelay, simulateTyping } from './anti-ban.util';
 import { HeartbeatService } from './heartbeat.service';
 import { whatsappConfig } from '../../../../shared/config/whatsapp.config';
 
+export const CHANNEL_INCOMING_EVENT = 'channel.incoming_event';
+
 const QR_EXPIRATION_SEC = 20;
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const RECONNECT_DELAYS_MS = [2000, 4000, 8000, 16000, 32000];
@@ -187,6 +189,48 @@ export class BaileysSessionService implements OnModuleInit {
         this.logger.error(err, 'Error persistiendo credenciales tras creds.update');
       }
     });
+
+    // Eventos entrantes (mensajes, presencia): se emiten por WS; no se usa cola Redis.
+    this.registerIncomingEventHandlers(sock, channelId, companyId);
+  }
+
+  /**
+   * Emite eventos entrantes (mensaje recibido, typing, etc.) vía EventEmitter → WebSocket.
+   * No se crea cola en Redis; quien esté suscrito al canal por WS recibe el evento.
+   */
+  private registerIncomingEventHandlers(
+    sock: ReturnType<typeof makeWASocket>,
+    channelId: string,
+    companyId: string,
+  ): void {
+    const emit = (eventName: string, payload: unknown) => {
+      this.eventEmitter.emit(CHANNEL_INCOMING_EVENT, {
+        channelId,
+        companyId,
+        event: eventName,
+        data: this.sanitizeForJson(payload),
+      });
+    };
+
+    sock.ev.on('messages.upsert', (arg) => emit('messages.upsert', arg));
+    sock.ev.on('messages.update', (arg) => emit('messages.update', arg));
+    sock.ev.on('messages.delete', (arg) => emit('messages.delete', arg));
+    sock.ev.on('message-receipt.update', (arg) => emit('message-receipt.update', arg));
+    sock.ev.on('chats.update', (arg) => emit('chats.update', arg));
+  }
+
+  private sanitizeForJson(value: unknown): unknown {
+    if (value === undefined) return null;
+    if (value === null) return null;
+    if (Buffer.isBuffer(value)) return '[Buffer]';
+    if (typeof value !== 'object') return value;
+    if (Array.isArray(value)) return value.map((v) => this.sanitizeForJson(v));
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v === undefined) continue;
+      out[k] = this.sanitizeForJson(v);
+    }
+    return out;
   }
 
   private isReconnectable(code: number | undefined): boolean {

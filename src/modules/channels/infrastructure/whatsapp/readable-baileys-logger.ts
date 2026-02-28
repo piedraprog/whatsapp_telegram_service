@@ -26,6 +26,19 @@ const CONNECTION_LOG_SUMMARY = new Set([
 const CONNECTION_LOG_PATTERN =
   /^(handled \d+ offline messages\/notifications|[\d]+ pre-keys found on server)$/;
 
+/** Mensajes que no deben volcar el payload a consola (respuestas, sync, receipts, etc.). */
+const SUPPRESS_PAYLOAD_PATTERNS = [
+  /^resyncing /,
+  /^synced /,
+  /^failed to sync state/,
+  /^failed to decrypt message/,
+  /^sent retry receipt/,
+  /^clean dirty bits/,
+  /^connection closed/,
+  /^stream errored/,
+];
+const MAX_PAYLOAD_CHARS = 600;
+
 function formatTime(): string {
   return new Date().toISOString();
 }
@@ -41,6 +54,10 @@ function formatPayload(obj: unknown): string {
 
 function isConnectionSummaryMessage(text: string): boolean {
   return CONNECTION_LOG_SUMMARY.has(text) || CONNECTION_LOG_PATTERN.test(text);
+}
+
+function shouldSuppressPayload(text: string): boolean {
+  return SUPPRESS_PAYLOAD_PATTERNS.some((p) => p.test(text));
 }
 
 function log(
@@ -63,15 +80,17 @@ function log(
   let extra = '';
   if (typeof msgOrObj === 'object' && msgOrObj !== null && typeof msg === 'string') {
     text = msg;
-    if (!isConnectionSummaryMessage(msg)) {
-      extra = formatPayload(msgOrObj);
+    if (!isConnectionSummaryMessage(msg) && !shouldSuppressPayload(msg)) {
+      const raw = formatPayload(msgOrObj);
+      extra = raw.length > MAX_PAYLOAD_CHARS ? ' (payload omitted)' : raw;
     }
   } else if (typeof msgOrObj === 'string') {
     text = msgOrObj;
   } else {
     text = '';
     if (typeof msgOrObj !== 'string') {
-      extra = formatPayload(msgOrObj);
+      const raw = formatPayload(msgOrObj);
+      extra = raw.length > MAX_PAYLOAD_CHARS ? ' (payload omitted)' : raw;
     }
   }
 

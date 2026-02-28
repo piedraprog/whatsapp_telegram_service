@@ -49,3 +49,11 @@ export interface ChannelLimitReachedEvent {
   dailyLimit: number;
   message: string;
 }
+
+/** Evento entrante (mensaje recibido, presencia/typing, etc.). Se emite por WS; no se usa cola Redis. */
+export interface ChannelIncomingEventPayload {
+  channelId: string;
+  companyId: string;
+  event: string;
+  data: unknown;
+}
