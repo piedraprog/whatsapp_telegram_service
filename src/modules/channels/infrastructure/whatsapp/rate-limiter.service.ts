@@ -3,7 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { QueueService } from '../../../../shared/queue/queue.service';
 
 const RATELIMIT_TTL_SEC = 86400; // 24h
-const MAX_MESSAGES_PER_RECIPIENT_PER_DAY = 2;
+const MAX_MESSAGES_PER_RECIPIENT_PER_DAY = 50;
 const CHANNEL_LIMIT_REACHED_EVENT = 'channel.limit_reached';
 
 @Injectable()
