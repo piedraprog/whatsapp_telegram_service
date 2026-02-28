@@ -151,9 +151,26 @@ export class BaileysSessionService implements OnModuleInit {
           this.logger.warn(e, 'Error actualizando estado/emit en connection.close');
         }
 
+        // Sesión cerrada desde el teléfono o inválida: no reintentar, limpiar y exigir QR nuevo.
         if (code === DisconnectReason.loggedOut) {
           await this.authStateRepo.delete({ channelId }).catch(() => {});
           this.registry.delete(channelId);
+          this.clearReconnectTimeout(channelId);
+          this.reconnectAttempts.delete(channelId);
+          this.logger.log(
+            `Canal ${channelId}: sesión cerrada desde el teléfono (loggedOut). Escanea un nuevo QR.`,
+          );
+          return;
+        }
+
+        if (this.isSessionInvalidOrDisconnectedFromPhone(code)) {
+          this.clearReconnectTimeout(channelId);
+          this.reconnectAttempts.delete(channelId);
+          this.registry.delete(channelId);
+          await this.authStateRepo.delete({ channelId }).catch(() => {});
+          this.logger.log(
+            `Canal ${channelId}: conexión cerrada desde el teléfono o sesión inválida (código ${code ?? 'desconocido'}). No se reintentará; escanea un nuevo QR.`,
+          );
           return;
         }
 
@@ -172,11 +189,9 @@ export class BaileysSessionService implements OnModuleInit {
           this.clearReconnectTimeout(channelId);
           this.reconnectAttempts.delete(channelId);
           this.registry.delete(channelId);
-          // Borrar toda la sesión en DB: creds + todas las keys (session, sender, app-state-sync).
-          // No hay otro cache de keys; el canal queda reiniciado para el próximo Reconnect (QR nuevo).
           await this.authStateRepo.delete({ channelId }).catch(() => {});
           this.logger.log(
-            `Sesión del canal ${channelId} borrada (cierre no reconectable); usa Reconnect para obtener un QR nuevo.`,
+            `Sesión del canal ${channelId} borrada (cierre no reconectable, código ${code ?? 'desconocido'}); usa Reconnect para obtener un QR nuevo.`,
           );
         }
       }
@@ -233,8 +248,26 @@ export class BaileysSessionService implements OnModuleInit {
     return out;
   }
 
+  /**
+   * Códigos que indican que la sesión fue cerrada desde el teléfono o es inválida.
+   * No se debe reintentar; hay que limpiar credenciales y escanear un nuevo QR.
+   */
+  private isSessionInvalidOrDisconnectedFromPhone(code: number | undefined): boolean {
+    if (code === undefined) return false;
+    return [
+      DisconnectReason.connectionReplaced, // 440 - dispositivo desvinculado o otra sesión reemplazó esta
+      DisconnectReason.badSession, // 500 - sesión inválida o corrupta
+      DisconnectReason.forbidden, // 403
+      DisconnectReason.multideviceMismatch, // 411
+    ].includes(code);
+  }
+
+  /**
+   * Solo reconectar ante fallos de red/tiempo transitorios.
+   * Si el código es desconocido (undefined), no reintentar para evitar bucles de error.
+   */
   private isReconnectable(code: number | undefined): boolean {
-    if (code === undefined) return true;
+    if (code === undefined) return false;
     return [
       DisconnectReason.connectionClosed,
       DisconnectReason.connectionLost,
