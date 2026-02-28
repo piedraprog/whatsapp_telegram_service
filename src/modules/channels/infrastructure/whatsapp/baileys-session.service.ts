@@ -167,7 +167,15 @@ export class BaileysSessionService implements OnModuleInit {
             this.scheduleReconnect(channelId, companyId);
           }
         } else {
+          this.clearReconnectTimeout(channelId);
+          this.reconnectAttempts.delete(channelId);
           this.registry.delete(channelId);
+          // Borrar toda la sesión en DB: creds + todas las keys (session, sender, app-state-sync).
+          // No hay otro cache de keys; el canal queda reiniciado para el próximo Reconnect (QR nuevo).
+          await this.authStateRepo.delete({ channelId }).catch(() => {});
+          this.logger.log(
+            `Sesión del canal ${channelId} borrada (cierre no reconectable); usa Reconnect para obtener un QR nuevo.`,
+          );
         }
       }
     });
@@ -196,6 +204,10 @@ export class BaileysSessionService implements OnModuleInit {
     if (attempt >= MAX_RECONNECT_ATTEMPTS) {
       this.registry.delete(channelId);
       this.reconnectAttempts.delete(channelId);
+      this.authStateRepo.delete({ channelId }).catch(() => {});
+      this.logger.log(
+        `Sesión del canal ${channelId} borrada tras agotar reintentos; vuelve a usar Reconnect para obtener un QR nuevo.`,
+      );
       return;
     }
 

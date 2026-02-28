@@ -48,6 +48,9 @@
       <button type="button" id="btnTestQr" style="margin-left: 4px; padding: 2px 8px;">Test QR (probar recuadro)</button>
       <button type="button" id="btnGetQr" style="margin-left: 4px; padding: 2px 8px;">Obtener QR (GET)</button>
     </p>
+    <p style="margin: 0 0 8px 0; font-size: 12px; color: #555;">
+      <strong>Channel ID para QR:</strong> se usa el mismo que en <a href="#section2">Canales</a> (<span id="qrChannelIdLabel">—</span>). Si no hay QR: pulsa <strong>Reconectar</strong> en Canales y espera unos segundos; si la sesión se eliminó en el teléfono, pulsa <strong>Reconectar</strong> otra vez y luego <strong>Obtener QR (GET)</strong>.
+    </p>
     <div style="display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;">
       <div id="wsQrSlot" style="width: 260px; min-height: 260px; border: 2px solid #22c55e; border-radius: 8px; background: #dcfce7; display: flex; align-items: center; justify-content: center; padding: 8px;">
         <div id="wsQrPlaceholder" style="text-align: center; color: #166534; font-size: 13px;">
@@ -80,7 +83,7 @@
     <p style="margin: 0 0 8px 0; font-size: 12px; color: #555;">El Token Issuer Secret protege POST /auth. Project name es el nombre del proyecto (string); Company ID es el UUID de la empresa/tenant y se usa al crear canales y en multitenancy. Un token por backend; se usa como Bearer en todas las peticiones.</p>
     <div class="row">
       <label>Base URL:</label>
-      <input type="text" id="baseUrl" value="http://localhost:3000" />
+      <input type="text" id="baseUrl" value="http://localhost:3500" />
     </div>
     <div class="row">
       <label>Token Issuer Secret (X-Token-Issuer-Key):</label>
@@ -117,6 +120,7 @@
       <input type="text" id="channelId" placeholder="UUID del canal" style="width: 320px;" />
       <button id="btnChannelStatus">Estado</button>
       <button id="btnChannelReconnect">Reconectar</button>
+      <button id="btnChannelUnpair" title="Borra la sesión y pide QR nuevo (útil si no puedes reconectar)">Desvincular y mostrar QR</button>
       <button id="btnChannelDelete">Eliminar</button>
     </div>
   </div>
@@ -274,6 +278,7 @@
         const el = document.getElementById(id);
         if (el) el.value = cid;
       });
+      if (typeof updateQrChannelIdLabel === 'function') updateQrChannelIdLabel();
       logJson('Canal creado', data);
       if (socket && socket.connected && cid) {
         socket.emit('subscribe', { channelId: cid });
@@ -301,6 +306,16 @@
       const data = await api('POST', '/channels/' + id + '/reconnect');
       if (data && data.error) return;
       logJson('Reconnect', data);
+      log('Si no aparece QR: espera unos segundos y pulsa Obtener QR (GET) arriba; si la sesión se eliminó en el teléfono, pulsa Reconectar otra vez y luego Obtener QR.');
+    });
+
+    document.getElementById('btnChannelUnpair').addEventListener('click', async () => {
+      const id = document.getElementById('channelId').value.trim();
+      if (!id) { log('Indica Channel ID', true); return; }
+      const data = await api('POST', '/channels/' + id + '/unpair');
+      if (data && data.error) return;
+      logJson('Desvincular (unpair)', data);
+      log('Sesión borrada. Pulsa "Obtener QR (GET)" en la sección QR para mostrar el nuevo código.');
     });
 
     document.getElementById('btnChannelDelete').addEventListener('click', async () => {
@@ -403,7 +418,10 @@
       var data = await api('GET', '/channels/' + channelId + '/qr');
       if (data && data.error) {
         var msg = data.message || 'No hay QR disponible. Si en el servidor ves "connection errored", la conexión con WhatsApp falló antes de generar el QR: reintenta más tarde o revisa red/firewall.';
-        if (qrErrEl) qrErrEl.textContent = msg;
+        if (qrErrEl) {
+          qrErrEl.textContent = msg;
+          qrErrEl.innerHTML += '<br><span style="font-size: 11px;">Si el canal está desconectado y eliminaste la sesión en el teléfono: pulsa <strong>Reconectar</strong> en Canales, espera unos segundos y pulsa <strong>Reconectar</strong> otra vez; luego vuelve a <strong>Obtener QR (GET)</strong>.</span>';
+        }
         return;
       }
       if (data && data.qr) {
@@ -421,8 +439,32 @@
       log('Test QR: si ves un QR en el recuadro, la UI funciona.');
     });
 
+    function getQrChannelId() {
+      var channelIdEl = document.getElementById('channelId');
+      var wsChannelIdEl = document.getElementById('wsChannelId');
+      return (channelIdEl && channelIdEl.value.trim()) || (wsChannelIdEl && wsChannelIdEl.value.trim()) || '';
+    }
+
+    function updateQrChannelIdLabel() {
+      var el = document.getElementById('qrChannelIdLabel');
+      if (!el) return;
+      var cid = getQrChannelId();
+      el.textContent = cid ? cid.slice(0, 8) + '…' : 'ninguno (crea canal o pégalo en Canales)';
+    }
+
+    document.getElementById('channelId').addEventListener('input', updateQrChannelIdLabel);
+    document.getElementById('channelId').addEventListener('change', updateQrChannelIdLabel);
+    document.getElementById('wsChannelId').addEventListener('input', updateQrChannelIdLabel);
+    document.getElementById('wsChannelId').addEventListener('change', updateQrChannelIdLabel);
+
     document.getElementById('btnGetQr').addEventListener('click', () => {
-      var cid = document.getElementById('wsChannelId').value.trim() || document.getElementById('channelId').value.trim();
+      var cid = getQrChannelId();
+      if (!cid) {
+        log('Rellena Channel ID en la sección Canales (o crea un canal).', true);
+        var qrErrEl = document.getElementById('wsQrErr');
+        if (qrErrEl) qrErrEl.textContent = 'Indica el Channel ID en la sección "2. Canales".';
+        return;
+      }
       fetchAndShowQr(cid);
     });
 
@@ -564,6 +606,8 @@
       socket.emit('ping');
       log('WS ping enviado');
     });
+
+    updateQrChannelIdLabel();
   </script>
 </body>
 </html>

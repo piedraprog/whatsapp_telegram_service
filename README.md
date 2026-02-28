@@ -30,6 +30,8 @@ cd whatsapp-notification-api
 bun install
 ```
 
+Tras `bun install` se ejecuta `patch-package` (postinstall), que aplica un parche a `@whiskeysockets/baileys` para usar plataforma MACOS en lugar de WEB en el registro. Esto evita el error "Connection Failure" al generar el QR o usar código de vinculación (WhatsApp rechaza WEB en nuevos emparejamientos). Ver [docs/edge-cases.md](docs/edge-cases.md) § 10.3.
+
 ### 2. Variables de entorno
 
 Copia `env.example` a `.env` (o `.env.development`) y rellena los valores. **Requeridos:**
@@ -208,6 +210,22 @@ Guarda **`data.jobId`** si quieres mostrar el estado del envío al usuario o rei
 - **403 Forbidden:** el recurso (p. ej. canal) no pertenece al `companyId` del token. El `sub` del JWT debe coincidir con el companyId del canal.
 - **404 Not Found:** recurso inexistente (canal, job) o QR no disponible (canal ya conectado o sin QR pendiente).
 - **400 Bad Request:** validación fallida (body con campos faltantes, tipos incorrectos, UUID inválido, etc.). Revisar el mensaje en el cuerpo de la respuesta.
+
+### Caso: canal desconectado y Reconnect “no da QR” (sesión eliminada en el teléfono)
+
+Cuando el usuario eliminó la sesión del dispositivo en WhatsApp por error, el canal puede seguir registrado pero en `DISCONNECTED`. Al pulsar "Reconectar" (POST /channels/:id/reconnect) la reconexión puede fallar y GET /channels/:id/qr devuelve 404 (no hay QR). El sistema, al detectar que la sesión no se puede revalidar, **borra la información de sesión** (no el canal) para permitir generar un QR nuevo.
+
+**Pasos a implementar en el frontend:**
+
+1. Mostrar el canal en estado `DISCONNECTED` (por GET /channels/:id/status o evento WebSocket `channel.status`).
+2. El usuario pulsa **Reconectar**. Tu backend llama **POST** `{{base_url}}/channels/{{channelId}}/reconnect` con `Authorization: Bearer <token>`.
+3. La API responde 200 con `status: "CONNECTING"`. Si tras unos segundos el canal sigue en `DISCONNECTED` (por status o por evento `channel.status`), asumir que la sesión no pudo revalidarse (p. ej. fue eliminada en el teléfono).
+4. Mostrar mensaje al usuario: *"No se pudo reconectar. Si eliminaste el dispositivo en WhatsApp, vuelve a pulsar **Reconectar** para generar un nuevo código QR."*
+5. El usuario pulsa **Reconectar** de nuevo. La API habrá borrado la sesión antigua (automáticamente tras el fallo anterior) y esta vez iniciará una sesión sin credenciales; se generará un QR.
+6. Obtener el QR con **GET** `{{base_url}}/channels/{{channelId}}/qr` (o esperar el evento WebSocket `channel.qr_available`) y mostrarlo para que el usuario escanee.
+7. Opcional: ofrecer un botón **"Desvincular y mostrar QR nuevo"** que llame a **POST** `{{base_url}}/channels/{{channelId}}/unpair`; así el usuario no tiene que esperar al fallo de reconexión para obtener un QR nuevo.
+
+Más detalle en [docs/edge-cases.md](docs/edge-cases.md) (sección 3.3).
 
 ### Resumen de flujo para implementar en código
 
