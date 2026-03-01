@@ -10,11 +10,12 @@ import { TokenIssuerGuard } from './infrastructure/http/token-issuer.guard';
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: (config: ConfigService) => {
-        const secret =
-          config.get<string>('auth.jwtSecret') ??
-          (process.env.NODE_ENV !== 'production' ? 'dev-secret-min-32-chars-required' : undefined);
+        const secret = config.get<string>('auth.tokenIssuerSecret');
+        if (!secret && process.env.NODE_ENV === 'production') {
+          throw new Error('TOKEN_ISSUER_SECRET must be set in production');
+        }
         return {
-          secret: secret ?? 'placeholder',
+          secret: secret ?? 'dev-secret-min-32-chars-required',
           signOptions: { algorithm: 'HS384' as const },
         };
       },

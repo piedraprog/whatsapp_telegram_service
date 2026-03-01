@@ -34,7 +34,7 @@ export class ApiKeyGuard implements CanActivate {
     }
 
     const token = authHeader.slice(7);
-    const jwtSecret = this.configService.get<string>('auth.jwtSecret');
+    const jwtSecret = this.configService.get<string>('auth.tokenIssuerSecret');
     if (!jwtSecret) {
       throw new UnauthorizedException('JWT not configured');
     }

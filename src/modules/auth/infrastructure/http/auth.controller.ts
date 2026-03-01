@@ -1,5 +1,4 @@
-import { Body, Controller, Post, UnauthorizedException, UseGuards } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Public } from './public.decorator';
 import { TokenIssuerGuard } from './token-issuer.guard';
@@ -15,18 +14,10 @@ import { AuthTokenDto } from './dto/auth-token.dto';
 @Public()
 @UseGuards(TokenIssuerGuard)
 export class AuthController {
-  constructor(
-    private readonly jwtService: JwtService,
-    private readonly configService: ConfigService,
-  ) {}
+  constructor(private readonly jwtService: JwtService) {}
 
   @Post()
   getToken(@Body() body: AuthTokenDto) {
-    const jwtSecret = this.configService.get<string>('auth.jwtSecret');
-    if (!jwtSecret) {
-      throw new UnauthorizedException('Token generation is not configured (JWT_SECRET missing)');
-    }
-
     const { projectName, companyId } = body;
     const payload = { projectName, sub: companyId };
 

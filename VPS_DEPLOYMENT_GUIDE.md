@@ -19,12 +19,20 @@ git pull origin main  # o la rama que uses
 ```
 
 ### 2. Preparar el Entorno (.env)
-Se debe crear el archivo `.env` en base a las variables requeridas.
+Docker Compose inyectará automáticamente las variables de entorno dentro del contenedor gracias a la directiva `env_file: .env` que está definida en el `docker-compose.prod.yml`.
+
+Para que esto funcione, **debes crear un archivo llamado literalmente `.env`** en la misma carpeta donde tienes el código en tu VPS.
+
 ```bash
+# Opción A: Copiar el de ejemplo y editarlo
 cp .env.example .env
 nano .env
+
+# Opción B: Crear uno nuevo de cero
+nano .env
 ```
-En el archivo `.env`, debes configurar las URIs usando **los nombres de los contenedores** de las bases de datos en lugar de `localhost`.
+
+Dentro de ese archivo de texto `.env`, debes pegar y configurar tus variables de entorno usando **los nombres de los contenedores** de las bases de datos en lugar de `localhost`.
 
 Por ejemplo:
 ```env

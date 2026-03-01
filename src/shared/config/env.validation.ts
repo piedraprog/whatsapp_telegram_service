@@ -12,8 +12,6 @@ export const envValidationSchema = Joi.object({
   REDIS_HOST: Joi.string().required(),
   REDIS_PORT: Joi.string().required(),
 
-  // Auth — JWT: el servicio genera el token en POST /auth (ruta protegida con TOKEN_ISSUER_SECRET) y verifica en cada request
-  JWT_SECRET: Joi.string().min(32).required(),
   // Solo quien envíe este secreto en X-Token-Issuer-Key puede pedir un token por proyecto (rifaexpress-backend, seltly-backend, etc.)
   TOKEN_ISSUER_SECRET: Joi.string().min(32).required(),
 

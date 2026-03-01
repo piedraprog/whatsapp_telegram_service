@@ -12,7 +12,7 @@ export interface RedisConfig {
 }
 
 export interface AuthConfig {
-  jwtSecret: string;
+  // jwtSecret: string;
   /** Secreto que debe enviar quien pida un token (POST /auth). Solo quien conozca este valor puede generar tokens por proyecto. */
   tokenIssuerSecret: string;
 }
@@ -45,7 +45,6 @@ export default (): AppConfig => ({
     port: parseInt(process.env.REDIS_PORT ?? '6379', 10),
   },
   auth: {
-    jwtSecret: process.env.JWT_SECRET ?? '',
     tokenIssuerSecret: process.env.TOKEN_ISSUER_SECRET ?? '',
   },
   encryption: {
