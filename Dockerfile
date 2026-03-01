@@ -4,7 +4,7 @@ FROM oven/bun:1-alpine AS builder
 WORKDIR /app
 
 # Solo package.json + bun.lock: si no cambian, esta capa se reutiliza y no se vuelven a descargar dependencias
-COPY package.json bun.lock ./
+COPY package.json bun.lockb ./
 RUN --mount=type=cache,target=/root/.bun/install/cache \
   bun install --frozen-lockfile
 
@@ -17,11 +17,17 @@ FROM oven/bun:1-alpine AS production
 WORKDIR /app
 ENV NODE_ENV=production
 
-COPY package.json bun.lock ./
+# Security: Run as non-root user
+RUN addgroup -g 1001 -S bunuser && adduser -S bunuser -u 1001 -G bunuser
+
+COPY --chown=bunuser:bunuser package.json bun.lockb ./
 RUN --mount=type=cache,target=/root/.bun/install/cache \
   bun install --frozen-lockfile --production
 
-COPY --from=builder /app/dist ./dist
+COPY --from=builder --chown=bunuser:bunuser /app/dist ./dist
+
+# Switch to non-root user
+USER bunuser
 
 EXPOSE 3000
 # Healthcheck sin wget/curl: usar Bun
