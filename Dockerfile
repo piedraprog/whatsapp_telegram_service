@@ -22,7 +22,7 @@ RUN addgroup -g 1001 -S bunuser && adduser -S bunuser -u 1001 -G bunuser
 
 COPY --chown=bunuser:bunuser package.json bun.lock ./
 RUN --mount=type=cache,target=/root/.bun/install/cache \
-  bun install --frozen-lockfile --production
+  bun install --frozen-lockfile --production --ignore-scripts
 
 COPY --from=builder --chown=bunuser:bunuser /app/dist ./dist
 
