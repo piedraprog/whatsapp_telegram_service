@@ -15,9 +15,6 @@ export const envValidationSchema = Joi.object({
   // Solo quien envíe este secreto en X-Token-Issuer-Key puede pedir un token por proyecto (rifaexpress-backend, seltly-backend, etc.)
   TOKEN_ISSUER_SECRET: Joi.string().min(32).required(),
 
-  // Encryption — requerido, al menos 32 caracteres
-  ENCRYPTION_KEY: Joi.string().min(32).required(),
-
   // Application — opcionales con default
   PORT: Joi.string().default('3000'),
   NODE_ENV: Joi.string().default('development'),

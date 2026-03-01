@@ -17,17 +17,12 @@ export interface AuthConfig {
   tokenIssuerSecret: string;
 }
 
-export interface EncryptionConfig {
-  key: string;
-}
-
 export interface AppConfig {
   port: number;
   baseUrl: string;
   database: DatabaseConfig;
   redis: RedisConfig;
   auth: AuthConfig;
-  encryption: EncryptionConfig;
 }
 
 export default (): AppConfig => ({
@@ -46,8 +41,5 @@ export default (): AppConfig => ({
   },
   auth: {
     tokenIssuerSecret: process.env.TOKEN_ISSUER_SECRET ?? '',
-  },
-  encryption: {
-    key: process.env.ENCRYPTION_KEY ?? '',
   },
 });
