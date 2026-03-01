@@ -31,12 +31,14 @@ const SUPPRESS_PAYLOAD_PATTERNS = [
   /^resyncing /,
   /^synced /,
   /^failed to sync state/,
-  /^failed to decrypt message/,
-  /^sent retry receipt/,
   /^clean dirty bits/,
   /^connection closed/,
   /^stream errored/,
 ];
+
+/** Mensajes verdaderamente ruidosos que queremos ignorar por completo para no llenar la consola. */
+const NOISY_PATTERNS = [/^failed to decrypt message/, /^sent retry receipt/];
+
 const MAX_PAYLOAD_CHARS = 600;
 
 function formatTime(): string {
@@ -58,6 +60,10 @@ function isConnectionSummaryMessage(text: string): boolean {
 
 function shouldSuppressPayload(text: string): boolean {
   return SUPPRESS_PAYLOAD_PATTERNS.some((p) => p.test(text));
+}
+
+function isNoisyLog(text: string): boolean {
+  return NOISY_PATTERNS.some((p) => p.test(text));
 }
 
 function log(
@@ -92,6 +98,10 @@ function log(
       const raw = formatPayload(msgOrObj);
       extra = raw.length > MAX_PAYLOAD_CHARS ? ' (payload omitted)' : raw;
     }
+  }
+
+  if (text && isNoisyLog(text)) {
+    return; // Ignoramos este log por ser demasiado ruidoso
   }
 
   const line = `${color}[${time}] ${levelStr} ${prefix} ${text}${extra}${RESET}`;

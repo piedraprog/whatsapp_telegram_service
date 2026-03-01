@@ -71,6 +71,7 @@ export class BaileysSessionService implements OnModuleInit {
       auth: state,
       printQRInTerminal: false,
       fireInitQueries: false,
+      syncFullHistory: false,
       logger: createReadableBaileysLogger(channelId) as Parameters<
         typeof makeWASocket
       >[0]['logger'],

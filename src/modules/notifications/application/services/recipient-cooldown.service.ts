@@ -2,20 +2,20 @@ import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { QueueService } from '../../../../shared/queue/queue.service';
 
-/** Ventana en la que se cuentan envíos al mismo destinatario (1 hora). */
-const WINDOW_MS = 60 * 60 * 1000;
+/** Ventana en la que se cuentan envíos al mismo destinatario (4 horas). */
+const WINDOW_MS = 4 * 60 * 60 * 1000;
 
-/** Tiempo mínimo entre 1º y 2º mensaje: 3 min. */
-const COOLDOWN_BASE_MS_MIN = 3 * 60 * 1000;
+/** Tiempo mínimo entre 1º y 2º mensaje: 10 min. */
+const COOLDOWN_BASE_MS_MIN = 10 * 60 * 1000;
 
-/** Tiempo máximo entre 1º y 2º mensaje: 5 min. */
-const COOLDOWN_BASE_MS_MAX = 5 * 60 * 1000;
+/** Tiempo máximo entre 1º y 2º mensaje: 30 min. */
+const COOLDOWN_BASE_MS_MAX = 30 * 60 * 1000;
 
-/** Límite máximo de espera: 30 min (evitar detección como bot). */
-const COOLDOWN_CAP_MS = 30 * 60 * 1000;
+/** Límite máximo de espera: 2 horas (evitar detección como bot). */
+const COOLDOWN_CAP_MS = 2 * 60 * 60 * 1000;
 
 /** TTL de la key en Redis (ventana + margen). */
-const KEY_TTL_SEC = 3660;
+const KEY_TTL_SEC = 14500;
 
 @Injectable()
 export class RecipientCooldownService {
