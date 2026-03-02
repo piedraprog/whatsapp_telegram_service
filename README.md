@@ -1,10 +1,10 @@
 # WhatsApp Notification API
 
-Servicio independiente que expone una **API REST** para enviar notificaciones por **WhatsApp** desde uno o varios backends. Cada backend obtiene un token por empresa (companyId), crea canales (uno por sesión/número de WhatsApp), vincula el canal (QR o código de vinculación) y envía mensajes mediante cola (BullMQ) con reintentos y TTL.
+Servicio independiente que expone una **API REST** para enviar notificaciones por **WhatsApp** desde uno o varios backends. Cada backend obtiene un JWT por proyecto, crea canales (uno por sesión/número de WhatsApp), vincula el canal (QR o código de vinculación) y envía mensajes mediante cola (BullMQ) con reintentos y TTL.
 
 **Características principales:**
 
-- **Multitenancy:** cada petición se asocia a un `companyId` (UUID) que viene en el JWT; los canales y jobs son por empresa.
+- **Multitenancy:** el `companyId` (UUID de la empresa) se pasa en el body de cada request a canales/notificaciones; el JWT solo identifica el proyecto origen (`projectName`).
 - **Canales:** un canal = una sesión WhatsApp. Puedes tener varios canales por empresa.
 - **Notificaciones en cola:** al enviar una notificación se encola un job; el worker procesa y reintenta en caso de fallo; opcionalmente se puede marcar como enviado manualmente.
 - **Persistencia:** PostgreSQL para canales, auth state de Baileys y jobs; Redis para la cola.
@@ -40,11 +40,9 @@ Copia `env.example` a `.env` (o `.env.development`) y rellena los valores. **Req
 |----------|-------------|
 | `DATABASE_HOST`, `DATABASE_PORT`, `DATABASE_NAME`, `DATABASE_USER`, `DATABASE_PASSWORD` | PostgreSQL |
 | `REDIS_HOST`, `REDIS_PORT` | Redis (cola BullMQ) |
-| `JWT_SECRET` | Secreto para firmar JWTs (mín. 32 caracteres) |
-| `TOKEN_ISSUER_SECRET` | **Solo para el creador/mantenedor de esta API.** Se usa en POST /auth (header `X-Token-Issuer-Key`) para emitir JWTs. **No se comparte con los backends**; se gestiona de forma manual. Mín. 32 caracteres. |
-| `ENCRYPTION_KEY` | Clave de cifrado (mín. 32 caracteres) |
+| `TOKEN_ISSUER_SECRET` | **Solo para el creador/mantenedor de esta API.** Se usa en `POST /auth` (header `X-Token-Issuer-Key`) para emitir JWTs a los backends. **No se comparte con los backends**. Mín. 32 caracteres. |
 
-**Flujo de credenciales:** tú (dueño de la API) usas `TOKEN_ISSUER_SECRET` para generar JWTs con POST /auth o en un proceso de setup. Lo que compartes con cada backend es la **API Key** (el JWT) y la URL base; los backends **no** reciben ni usan el Token Issuer Secret.
+**Flujo de credenciales:** tú (dueño de la API) usas `TOKEN_ISSUER_SECRET` para generar JWTs con `POST /auth`. Lo que compartes con cada backend es la **API Key** (el JWT) y la URL base; los backends **no** reciben ni usan el Token Issuer Secret.
 
 Opcionales: `PORT` (default 3000), `NODE_ENV`. Para logs: `BAILEYS_LOG_LEVEL` (`trace`|`debug`|`info`|`warn`|`error`, default `info`); `BAILEYS_DEBUG_MESSAGES=true` registra envío de mensajes a nivel debug (útil en desarrollo, desactivar en producción).
 
@@ -98,11 +96,11 @@ El payload útil está siempre en **`data`**. En errores (4xx/5xx), `status` es 
 
 | Método | Ruta | Auth | Descripción |
 |--------|------|------|-------------|
-| POST | /auth | X-Token-Issuer-Key | Obtener JWT (projectName, companyId) |
+| POST | /auth | X-Token-Issuer-Key | Obtener JWT — body: `{ projectName }` |
 | GET | /health | No | Health check |
 | GET | /ws-info | No | Info del WebSocket |
-| POST | /channels | Bearer | Crear canal WhatsApp |
-| GET | /channels | Bearer | Listar canales |
+| POST | /channels | Bearer | Crear canal — body: `{ companyId, displayName }` |
+| GET | /channels | Bearer | Listar canales — query: `?companyId=uuid` (opcional, lista todos si se omite) |
 | GET | /channels/:id/qr | Bearer | Obtener QR para vincular WhatsApp |
 | POST | /channels/:id/pairing-code | Bearer | Solicitar código de vinculación |
 | GET | /channels/:id/status | Bearer | Estado del canal |
@@ -134,7 +132,7 @@ La **API Key** es un JWT que te debe proporcionar el **responsable de la API de 
 - **Si eres el responsable de la API** y debes generar el JWT para un backend:
   - **Endpoint:** `POST {{base_url}}/auth`
   - **Headers:** `Content-Type: application/json`, `X-Token-Issuer-Key: <TOKEN_ISSUER_SECRET>` (valor de tu .env, **no compartas este secreto**).
-  - **Body (JSON):** `projectName` (string), `companyId` (string, UUID v4 de la empresa).
+  - **Body (JSON):** `{ "projectName": "rifaexpress-backend" }` — solo el nombre del proyecto. El `companyId` va en cada request a canales/notificaciones, no aquí.
   - **Respuesta (200):** el JWT está en `data.data`. Ese valor es lo que compartes con el backend como `NOTIFICATION_SERVICE_API_KEY`.
 - **Si integras un backend:** pide al responsable de la API la **API Key (JWT)** y la URL base; configúralas como `NOTIFICATION_SERVICE_API_KEY` y `NOTIFICATION_SERVICE_BASE_URL`. Usa el JWT en `Authorization: Bearer <token>` en todas las peticiones protegidas. No necesitas ni debes tener el Token Issuer Secret.
 
@@ -145,13 +143,14 @@ La **API Key** es un JWT que te debe proporcionar el **responsable de la API de 
   - `Content-Type: application/json`
   - `Authorization: Bearer <token>` (el obtenido en el paso 1).
 - **Body (JSON):**
-  - `displayName` (string, opcional): nombre legible del canal.
-- **Respuesta exitosa (201):** `data` contiene al menos:
-  - `channelId` (string, UUID): usar este ID en todas las operaciones sobre este canal (QR, pairing, status, notificaciones).
-  - `status` (string): p. ej. `CONNECTING`, `QR_PENDING`, `CONNECTED`.
+  - `companyId` (string, UUID v4, **obligatorio**): identifica la empresa/tenant dueña del canal. El backend que usa el servicio es responsable de gestionar la relación entre empresa y canal.
+  - `displayName` (string, **obligatorio**, máx. 100 caracteres): nombre del canal (ej. "Ventas", "Soporte").
+- **Respuesta exitosa (201):** `data` contiene:
+  - `channelId` (string, UUID): **único identificador global del canal**. Guárdalo en tu base de datos; se usa en todas las operaciones sobre ese canal (QR, pairing, status, notificaciones).
+  - `status` (string): p. ej. `CONNECTING`.
   - `message` (string): texto descriptivo.
 
-Guarda **`data.channelId`** en tu base de datos o configuración por canal; lo necesitarás para obtener el QR, pedir pairing code y enviar notificaciones.
+> **Diseño:** el servicio actúa como conector puro. La lógica de negocio (cuántos canales por empresa, nombres únicos, etc.) es responsabilidad del backend que lo integra. El servicio no valida unicidad de `displayName` por empresa.
 
 ### Paso 3: Vincular el canal (WhatsApp)
 
@@ -200,14 +199,14 @@ Guarda **`data.jobId`** si quieres mostrar el estado del envío al usuario o rei
 |----------|-------------|
 | `NOTIFICATION_SERVICE_BASE_URL` | URL base del servicio (ej. `http://localhost:3000` o `https://notifications.midominio.com`). |
 | `NOTIFICATION_SERVICE_API_KEY` | **JWT** que te entrega el responsable de la API (obtenido por él vía POST /auth o setup). Se envía como `Authorization: Bearer <NOTIFICATION_SERVICE_API_KEY>` en todos los endpoints protegidos. **Este es el valor que se comparte con los backends.** |
-| `NOTIFICATION_SERVICE_COMPANY_ID` | UUID v4 de la empresa; solo necesario si tu backend llama a POST /auth (p. ej. en setup propio); si ya te dieron el JWT, no hace falta. |
+| `NOTIFICATION_SERVICE_COMPANY_ID` | UUID v4 de la empresa. Se envía en el body de `POST /channels` y `POST /notifications`. El JWT no lo lleva — el `companyId` identifica la empresa en cada operación concreta. |
 
 **Importante:** el **Token Issuer Secret** (`TOKEN_ISSUER_SECRET` en el .env de la API) es **solo para el creador de la API de notificaciones**; no se comparte con los backends. Los backends solo reciben y usan `NOTIFICATION_SERVICE_API_KEY` (el JWT). No expongas la API Key al frontend.
 
 ### Errores habituales y cómo interpretarlos
 
 - **401 Unauthorized:** token faltante, expirado o inválido; o en POST /auth, `X-Token-Issuer-Key` incorrecto. Revisar que el token sea el de `data.data` y que el header sea `Authorization: Bearer <token>`.
-- **403 Forbidden:** el recurso (p. ej. canal) no pertenece al `companyId` del token. El `sub` del JWT debe coincidir con el companyId del canal.
+- **403 Forbidden:** el recurso (canal) no pertenece al `companyId` enviado en el body, o el proyecto no tiene acceso.
 - **404 Not Found:** recurso inexistente (canal, job) o QR no disponible (canal ya conectado o sin QR pendiente).
 - **400 Bad Request:** validación fallida (body con campos faltantes, tipos incorrectos, UUID inválido, etc.). Revisar el mensaje en el cuerpo de la respuesta.
 
@@ -229,10 +228,10 @@ Más detalle en [docs/edge-cases.md](docs/edge-cases.md) (sección 3.3).
 
 ### Resumen de flujo para implementar en código
 
-1. **API Key:** el responsable de la API te entrega el JWT (o lo generas tú con POST /auth si eres el dueño). Lo guardas en `NOTIFICATION_SERVICE_API_KEY` y lo usas como `Authorization: Bearer <token>`.
-2. Al dar de alta un nuevo canal: **POST /channels** con body `{ displayName? }`; guardar `data.channelId`.
-3. Para vincular WhatsApp: **GET /channels/:channelId/qr** o **POST /channels/:channelId/pairing-code**; mostrar QR o código al usuario.
-4. Para enviar un mensaje: **POST /notifications** con `{ channelId, recipient, message, ... }`; opcionalmente guardar `data.jobId` y consultar **GET /notifications/:jobId/status** o **PATCH** para marcar como enviado manualmente.
+1. **API Key:** el responsable de la API te entrega el JWT (o lo generas tú con `POST /auth` si eres el dueño). Lo guardas en `NOTIFICATION_SERVICE_API_KEY` y lo usas como `Authorization: Bearer <token>`.
+2. Al dar de alta un nuevo canal: **`POST /channels`** con body `{ companyId, displayName }`; guardar `data.channelId`.
+3. Para vincular WhatsApp: **`GET /channels/:channelId/qr`** o **`POST /channels/:channelId/pairing-code`**; mostrar QR o código al usuario.
+4. Para enviar un mensaje: **`POST /notifications`** con `{ channelId, recipient, message, ... }`; opcionalmente guardar `data.jobId` y consultar **`GET /notifications/:jobId/status`** o **`PATCH`** para marcar como enviado manualmente.
 
 Con esto, un desarrollador o un LLM puede implementar la integración en un backend sin depender de suposiciones sobre rutas, cuerpos o ubicación del token.
 
@@ -389,7 +388,7 @@ sequenceDiagram
   participant WA as WhatsApp
 
   Note over Owner,WA: 1. El responsable de la API genera el JWT (POST /auth) y lo entrega al backend.
-  Owner->>API: POST /auth<br/>X-Token-Issuer-Key, { projectName, companyId }
+  Owner->>API: POST /auth<br/>X-Token-Issuer-Key, { projectName }
   API-->>Owner: 200 { data: { data: "JWT" } }
   Owner->>Backend: Entrega JWT (NOTIFICATION_SERVICE_API_KEY)
   Note over Backend: Backend usa Bearer JWT en todas las peticiones

@@ -6,43 +6,27 @@ import {
   NotFoundException,
   Param,
   Post,
-  Req,
-  UnauthorizedException,
+  Query,
 } from '@nestjs/common';
-import type { Request } from 'express';
 import { ChannelsService } from '../../application/use-cases/channels.service';
 import { CreateChannelDto } from './dto/create-channel.dto';
 import { RequestPairingCodeDto } from './dto/request-pairing-code.dto';
-
-interface JwtPayload {
-  sub?: string;
-  projectName?: string;
-}
 
 @Controller('channels')
 export class ChannelsController {
   constructor(private readonly channelsService: ChannelsService) {}
 
-  private getCompanyId(req: Request): string {
-    const payload = (req as Request & { jwtPayload?: JwtPayload }).jwtPayload;
-    const companyId = payload?.sub;
-    if (!companyId) {
-      throw new UnauthorizedException('Token debe incluir sub (companyId UUID)');
-    }
-    return companyId;
-  }
-
+  /** Crear canal. Body: { companyId (UUID), displayName (string) } */
   @Post()
   async create(
     @Body() dto: CreateChannelDto,
-    @Req() req: Request,
   ): Promise<{ channelId: string; status: string; message: string }> {
-    const companyId = this.getCompanyId(req);
-    return this.channelsService.create(dto, companyId);
+    return this.channelsService.create(dto);
   }
 
+  /** Listar canales de una empresa. Query: ?companyId=uuid */
   @Get()
-  async list(@Req() req: Request): Promise<
+  async list(@Query('companyId') companyId: string): Promise<
     Array<{
       id: string;
       displayName: string | null;
@@ -51,20 +35,15 @@ export class ChannelsController {
       createdAt: Date;
     }>
   > {
-    const companyId = this.getCompanyId(req);
     return this.channelsService.list(companyId);
   }
 
   @Get(':id/qr')
-  async getQr(
-    @Param('id') id: string,
-    @Req() req: Request,
-  ): Promise<{ qr: string; expiresAt: string }> {
-    const companyId = this.getCompanyId(req);
-    const data = await this.channelsService.getQr(id, companyId);
+  async getQr(@Param('id') id: string): Promise<{ qr: string; expiresAt: string }> {
+    const data = await this.channelsService.getQr(id);
     if (!data) {
       throw new NotFoundException(
-        'No hay QR disponible. Puede ser: canal ya conectado, QR expirado, o la conexión con WhatsApp falló antes de generar el QR (revisa los logs del servidor; "connection errored" = reintenta más tarde o revisa red/firewall).',
+        'No hay QR disponible. Puede ser: canal ya conectado, QR expirado, o la conexión con WhatsApp falló antes de generar el QR.',
       );
     }
     return {
@@ -77,39 +56,27 @@ export class ChannelsController {
   async requestPairingCode(
     @Param('id') id: string,
     @Body() dto: RequestPairingCodeDto,
-    @Req() req: Request,
   ): Promise<{ pairingCode: string }> {
-    const companyId = this.getCompanyId(req);
-    return this.channelsService.requestPairingCode(id, companyId, dto);
+    return this.channelsService.requestPairingCode(id, dto);
   }
 
   @Get(':id/status')
-  async getStatus(@Param('id') id: string, @Req() req: Request) {
-    const companyId = this.getCompanyId(req);
-    return this.channelsService.getStatus(id, companyId);
+  async getStatus(@Param('id') id: string) {
+    return this.channelsService.getStatus(id);
   }
 
   @Delete(':id')
-  async delete(@Param('id') id: string, @Req() req: Request): Promise<void> {
-    const companyId = this.getCompanyId(req);
-    await this.channelsService.delete(id, companyId);
+  async delete(@Param('id') id: string): Promise<void> {
+    await this.channelsService.delete(id);
   }
 
   @Post(':id/unpair')
-  async unpair(
-    @Param('id') id: string,
-    @Req() req: Request,
-  ): Promise<{ channelId: string; status: string }> {
-    const companyId = this.getCompanyId(req);
-    return this.channelsService.unpair(id, companyId);
+  async unpair(@Param('id') id: string): Promise<{ channelId: string; status: string }> {
+    return this.channelsService.unpair(id);
   }
 
   @Post(':id/reconnect')
-  async reconnect(
-    @Param('id') id: string,
-    @Req() req: Request,
-  ): Promise<{ channelId: string; status: string }> {
-    const companyId = this.getCompanyId(req);
-    return this.channelsService.reconnect(id, companyId);
+  async reconnect(@Param('id') id: string): Promise<{ channelId: string; status: string }> {
+    return this.channelsService.reconnect(id);
   }
 }

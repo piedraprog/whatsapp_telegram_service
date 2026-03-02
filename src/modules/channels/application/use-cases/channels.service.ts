@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Channel } from '../../domain/entities/channel.entity';
@@ -25,24 +20,17 @@ export class ChannelsService {
     private readonly notificationsProcessor: NotificationsProcessorService,
   ) {}
 
-  private ensureOwnership(channel: Channel, companyId: string): void {
-    if (channel.companyId !== companyId) {
-      throw new ForbiddenException('El canal no pertenece al proyecto');
-    }
-  }
-
   async create(
     dto: CreateChannelDto,
-    companyId: string,
   ): Promise<{ channelId: string; status: string; message: string }> {
     const channel = this.channelRepo.create({
-      companyId,
-      displayName: dto.displayName ?? null,
+      companyId: dto.companyId,
+      displayName: dto.displayName,
       status: ChannelStatus.CONNECTING,
     });
     const saved = await this.channelRepo.save(channel);
 
-    await this.baileysSessionService.initSession(saved.id, companyId);
+    await this.baileysSessionService.initSession(saved.id, dto.companyId);
     this.notificationsProcessor.createWorker(saved.id);
 
     return {
@@ -65,7 +53,7 @@ export class ChannelsService {
     }>
   > {
     const channels = await this.channelRepo.find({
-      where: { companyId },
+      where: companyId ? { companyId } : {},
       order: { createdAt: 'DESC' },
     });
     return channels.map((ch) => ({
@@ -77,26 +65,18 @@ export class ChannelsService {
     }));
   }
 
-  async getQr(
-    channelId: string,
-    companyId: string,
-  ): Promise<{ qr: string; expiresAt: Date } | null> {
+  async getQr(channelId: string): Promise<{ qr: string; expiresAt: Date } | null> {
     const channel = await this.channelRepo.findOne({ where: { id: channelId } });
     if (!channel) return null;
-    this.ensureOwnership(channel, companyId);
     return this.registry.getQr(channelId);
   }
 
   async requestPairingCode(
     channelId: string,
-    companyId: string,
     dto: RequestPairingCodeDto,
   ): Promise<{ pairingCode: string }> {
     const channel = await this.channelRepo.findOne({ where: { id: channelId } });
-    if (!channel) {
-      throw new NotFoundException('Canal no encontrado');
-    }
-    this.ensureOwnership(channel, companyId);
+    if (!channel) throw new NotFoundException('Canal no encontrado');
     const pairingCode = await this.baileysSessionService.requestPairingCode(
       channelId,
       dto.phoneNumber,
@@ -104,12 +84,9 @@ export class ChannelsService {
     return { pairingCode };
   }
 
-  async getStatus(channelId: string, companyId: string): Promise<ChannelStatusDto> {
+  async getStatus(channelId: string): Promise<ChannelStatusDto> {
     const channel = await this.channelRepo.findOne({ where: { id: channelId } });
-    if (!channel) {
-      throw new NotFoundException('Canal no encontrado');
-    }
-    this.ensureOwnership(channel, companyId);
+    if (!channel) throw new NotFoundException('Canal no encontrado');
 
     const entry = this.registry.get(channelId);
     if (entry) {
@@ -133,56 +110,31 @@ export class ChannelsService {
     };
   }
 
-  async delete(channelId: string, companyId: string): Promise<void> {
+  async delete(channelId: string): Promise<void> {
     const channel = await this.channelRepo.findOne({ where: { id: channelId } });
-    if (!channel) {
-      throw new NotFoundException('Canal no encontrado');
-    }
-    this.ensureOwnership(channel, companyId);
+    if (!channel) throw new NotFoundException('Canal no encontrado');
 
     await this.notificationsProcessor.removeWorker(channelId);
     await this.baileysSessionService.destroySession(channelId);
     await this.channelRepo.remove(channel);
   }
 
-  /**
-   * Desvincula el canal WhatsApp (cierra sesión y borra credenciales) y vuelve a
-   * pedir QR/código de vinculación en el mismo canal. Solo aplica a canales WhatsApp.
-   */
-  async unpair(
-    channelId: string,
-    companyId: string,
-  ): Promise<{ channelId: string; status: string }> {
+  async unpair(channelId: string): Promise<{ channelId: string; status: string }> {
     const channel = await this.channelRepo.findOne({ where: { id: channelId } });
-    if (!channel) {
-      throw new NotFoundException('Canal no encontrado');
-    }
-    this.ensureOwnership(channel, companyId);
+    if (!channel) throw new NotFoundException('Canal no encontrado');
 
     await this.baileysSessionService.destroySession(channelId);
-    await this.baileysSessionService.initSession(channelId, companyId);
+    await this.baileysSessionService.initSession(channelId, channel.companyId);
 
-    return {
-      channelId,
-      status: ChannelStatus.CONNECTING,
-    };
+    return { channelId, status: ChannelStatus.CONNECTING };
   }
 
-  async reconnect(
-    channelId: string,
-    companyId: string,
-  ): Promise<{ channelId: string; status: string }> {
+  async reconnect(channelId: string): Promise<{ channelId: string; status: string }> {
     const channel = await this.channelRepo.findOne({ where: { id: channelId } });
-    if (!channel) {
-      throw new NotFoundException('Canal no encontrado');
-    }
-    this.ensureOwnership(channel, companyId);
+    if (!channel) throw new NotFoundException('Canal no encontrado');
 
     await this.baileysSessionService.reconnect(channelId);
 
-    return {
-      channelId,
-      status: ChannelStatus.CONNECTING,
-    };
+    return { channelId, status: ChannelStatus.CONNECTING };
   }
 }

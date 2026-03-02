@@ -1,58 +1,146 @@
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Test API - WhatsApp Notification Service</title>
   <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
   <style>
-    * { box-sizing: border-box; }
-    body { font-family: system-ui, sans-serif; margin: 12px; font-size: 13px; }
-    h1 { font-size: 1.2rem; margin-bottom: 8px; }
-    h2 { font-size: 1rem; margin: 12px 0 6px; border-bottom: 1px solid #ccc; }
-    input, select, textarea { padding: 6px; margin: 2px 4px 2px 0; font-size: 12px; }
-    input[type="text"], input[type="number"] { width: 220px; }
-    button { padding: 6px 10px; margin-right: 4px; margin-bottom: 4px; cursor: pointer; }
-    .row { margin-bottom: 6px; }
-    #log { border: 1px solid #ccc; padding: 8px; height: 320px; overflow-y: auto; font-family: monospace; font-size: 11px; white-space: pre-wrap; }
-    .ok { color: green; }
-    .err { color: red; }
-    .section { margin-bottom: 16px; padding: 8px; background: #f8f8f8; border-radius: 4px; }
-    pre { margin: 4px 0; font-size: 11px; }
-    .ws-frontend-placeholder { padding: 12px; background: #f1f5f9; border: 1px dashed #94a3b8; border-radius: 4px; font-size: 12px; color: #64748b; }
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: system-ui, sans-serif;
+      margin: 12px;
+      font-size: 13px;
+    }
+
+    h1 {
+      font-size: 1.2rem;
+      margin-bottom: 8px;
+    }
+
+    h2 {
+      font-size: 1rem;
+      margin: 12px 0 6px;
+      border-bottom: 1px solid #ccc;
+    }
+
+    input,
+    select,
+    textarea {
+      padding: 6px;
+      margin: 2px 4px 2px 0;
+      font-size: 12px;
+    }
+
+    input[type="text"],
+    input[type="number"] {
+      width: 220px;
+    }
+
+    button {
+      padding: 6px 10px;
+      margin-right: 4px;
+      margin-bottom: 4px;
+      cursor: pointer;
+    }
+
+    .row {
+      margin-bottom: 6px;
+    }
+
+    #log {
+      border: 1px solid #ccc;
+      padding: 8px;
+      height: 320px;
+      overflow-y: auto;
+      font-family: monospace;
+      font-size: 11px;
+      white-space: pre-wrap;
+    }
+
+    .ok {
+      color: green;
+    }
+
+    .err {
+      color: red;
+    }
+
+    .section {
+      margin-bottom: 16px;
+      padding: 8px;
+      background: #f8f8f8;
+      border-radius: 4px;
+    }
+
+    pre {
+      margin: 4px 0;
+      font-size: 11px;
+    }
+
+    .ws-frontend-placeholder {
+      padding: 12px;
+      background: #f1f5f9;
+      border: 1px dashed #94a3b8;
+      border-radius: 4px;
+      font-size: 12px;
+      color: #64748b;
+    }
   </style>
 </head>
+
 <body>
   <h1>Test API — WhatsApp Notification Service</h1>
 
   <div class="section" style="background: #e8f4fd; border: 1px solid #b8d4e8;">
     <h2>Flujo de prueba (WhatsApp)</h2>
     <ol style="margin: 8px 0; padding-left: 20px;">
-      <li><strong>Un token por proyecto</strong> — En "1. Base URL y Token" pon el <strong>Token Issuer Secret</strong> (TOKEN_ISSUER_SECRET de tu .env), el <strong>Project name</strong> (string, ej. rifaexpress-backend) y el <strong>Company ID</strong> (UUID de la empresa/tenant; se usa en canales y multitenancy). Pulsa "Obtener token". Ese token se usa en todas las peticiones.</li>
+      <li><strong>Un token por proyecto</strong> — En "1. Base URL y Token" pon el <strong>Token Issuer Secret</strong>
+        (TOKEN_ISSUER_SECRET de tu .env) y el <strong>Project name</strong> (ej. rifaexpress-backend). Pulsa "Obtener
+        token". Ese token se usa en todas las peticiones. El <strong>companyId</strong> se indica en cada request a
+        canales/notificaciones, no aquí.</li>
       <li><strong>Conectar WS</strong> — Para recibir eventos (QR nuevo, desconexión, etc.).</li>
-      <li><strong>Crear canal</strong> — El <strong>Channel ID</strong> se rellena solo. Si WS está conectado, se hace auto-subscribe.</li>
-      <li><strong>QR</strong> — Por <strong>GET /channels/:id/qr</strong>. El WS envía <code>channel.qr_available</code> cuando hay QR; la página pide el QR por GET y lo muestra. O pulsa "Obtener QR (GET)". Escanéalo con WhatsApp → Dispositivos vinculados.</li>
-      <li><strong>Código de vinculación</strong> — Alternativa al QR: número con código de país, "Obtener código", introdúcelo en WhatsApp → Dispositivos vinculados → Vincular con número.</li>
-      <li>Si el canal se <strong>desconecta</strong>, el WS envía <code>channel.status</code> DISCONNECTED; hay que volver a escanear el QR o reconectar.</li>
+      <li><strong>Crear canal</strong> — El <strong>Channel ID</strong> se rellena solo. Si WS está conectado, se hace
+        auto-subscribe.</li>
+      <li><strong>QR</strong> — Por <strong>GET /channels/:id/qr</strong>. El WS envía <code>channel.qr_available</code>
+        cuando hay QR; la página pide el QR por GET y lo muestra. O pulsa "Obtener QR (GET)". Escanéalo con WhatsApp →
+        Dispositivos vinculados.</li>
+      <li><strong>Código de vinculación</strong> — Alternativa al QR: número con código de país, "Obtener código",
+        introdúcelo en WhatsApp → Dispositivos vinculados → Vincular con número.</li>
+      <li>Si el canal se <strong>desconecta</strong>, el WS envía <code>channel.status</code> DISCONNECTED; hay que
+        volver a escanear el QR o reconectar.</li>
     </ol>
   </div>
 
   <div class="section" id="sectionFrontendView" style="background: #f0fdf4; border: 2px solid #22c55e;">
     <h2 style="margin-top: 0;">QR WhatsApp — aquí se muestra el QR</h2>
     <p style="margin: 0 0 8px 0; font-size: 13px;">
-      El <strong>QR se obtiene por GET</strong> <code>/channels/:id/qr</code>. El <strong>WebSocket</strong> avisa con <code>channel.qr_available</code> cuando hay QR nuevo (entonces pedimos el QR por GET) y con <code>channel.status</code> si se desconecta. Pasos: <a href="#section6">Conectar WS</a> → <a href="#section2">Crear canal</a> WhatsApp → el WS avisará; o pulsa <strong>Obtener QR</strong> con el Channel ID.
+      El <strong>QR se obtiene por GET</strong> <code>/channels/:id/qr</code>. El <strong>WebSocket</strong> avisa con
+      <code>channel.qr_available</code> cuando hay QR nuevo (entonces pedimos el QR por GET) y con
+      <code>channel.status</code> si se desconecta. Pasos: <a href="#section6">Conectar WS</a> → <a
+        href="#section2">Crear canal</a> WhatsApp → el WS avisará; o pulsa <strong>Obtener QR</strong> con el Channel
+      ID.
     </p>
     <p style="margin: 0 0 12px 0; font-size: 12px;">
       <strong>Estado WS:</strong> <span id="wsStateText">No conectado</span>
       <button type="button" id="btnWsInfo" style="margin-left: 8px; padding: 2px 8px;">Comprobar /ws-info</button>
-      <button type="button" id="btnTestQr" style="margin-left: 4px; padding: 2px 8px;">Test QR (probar recuadro)</button>
+      <button type="button" id="btnTestQr" style="margin-left: 4px; padding: 2px 8px;">Test QR (probar
+        recuadro)</button>
       <button type="button" id="btnGetQr" style="margin-left: 4px; padding: 2px 8px;">Obtener QR (GET)</button>
     </p>
     <p style="margin: 0 0 8px 0; font-size: 12px; color: #555;">
-      <strong>Channel ID para QR:</strong> se usa el mismo que en <a href="#section2">Canales</a> (<span id="qrChannelIdLabel">—</span>). Si no hay QR: pulsa <strong>Reconectar</strong> en Canales y espera unos segundos; si la sesión se eliminó en el teléfono, pulsa <strong>Reconectar</strong> otra vez y luego <strong>Obtener QR (GET)</strong>.
+      <strong>Channel ID para QR:</strong> se usa el mismo que en <a href="#section2">Canales</a> (<span
+        id="qrChannelIdLabel">—</span>). Si no hay QR: pulsa <strong>Reconectar</strong> en Canales y espera unos
+      segundos; si la sesión se eliminó en el teléfono, pulsa <strong>Reconectar</strong> otra vez y luego
+      <strong>Obtener QR (GET)</strong>.
     </p>
     <div style="display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;">
-      <div id="wsQrSlot" style="width: 260px; min-height: 260px; border: 2px solid #22c55e; border-radius: 8px; background: #dcfce7; display: flex; align-items: center; justify-content: center; padding: 8px;">
+      <div id="wsQrSlot"
+        style="width: 260px; min-height: 260px; border: 2px solid #22c55e; border-radius: 8px; background: #dcfce7; display: flex; align-items: center; justify-content: center; padding: 8px;">
         <div id="wsQrPlaceholder" style="text-align: center; color: #166534; font-size: 13px;">
           Aquí aparecerá el QR.<br>Conecta WS y crea canal WhatsApp.
         </div>
@@ -61,10 +149,12 @@
       <div style="flex: 1; min-width: 200px;">
         <div id="wsQrMeta" style="font-size: 12px; color: #166534; margin-bottom: 8px;"></div>
         <div id="wsQrErr" class="err" style="font-size: 12px;"></div>
-        <div id="wsChannelStatusBox" style="margin-top: 8px; padding: 8px; background: #fff; border-radius: 4px; border: 1px solid #86efac;">
+        <div id="wsChannelStatusBox"
+          style="margin-top: 8px; padding: 8px; background: #fff; border-radius: 4px; border: 1px solid #86efac;">
           <strong>Estado canal:</strong> <span id="wsChannelStatusText">—</span>
         </div>
-        <div id="pairingCodeBox" style="margin-top: 12px; padding: 12px; background: #fef3c7; border: 1px solid #f59e0b; border-radius: 6px;">
+        <div id="pairingCodeBox"
+          style="margin-top: 12px; padding: 12px; background: #fef3c7; border: 1px solid #f59e0b; border-radius: 6px;">
           <h3 style="margin: 0 0 8px 0; font-size: 0.95rem;">Código de vinculación (alternativa al QR)</h3>
           <p style="margin: 0 0 8px 0; font-size: 12px;">Número con código de país (ej: 584125501208):</p>
           <div class="row">
@@ -80,23 +170,23 @@
 
   <div class="section">
     <h2>1. Base URL y Token (un token por proyecto)</h2>
-    <p style="margin: 0 0 8px 0; font-size: 12px; color: #555;">El Token Issuer Secret protege POST /auth. Project name es el nombre del proyecto (string); Company ID es el UUID de la empresa/tenant y se usa al crear canales y en multitenancy. Un token por backend; se usa como Bearer en todas las peticiones.</p>
+    <p style="margin: 0 0 8px 0; font-size: 12px; color: #555;">El Token Issuer Secret protege POST /auth. Solo se
+      necesita el projectName para obtener el token. El companyId se pasa en cada request a canales/notificaciones como
+      parte del body, no en el token.</p>
     <div class="row">
       <label>Base URL:</label>
       <input type="text" id="baseUrl" value="http://localhost:3500" />
     </div>
     <div class="row">
       <label>Token Issuer Secret (X-Token-Issuer-Key):</label>
-      <input type="password" id="tokenIssuerSecret" placeholder="TOKEN_ISSUER_SECRET de tu .env" style="width: 280px;" autocomplete="off" />
+      <input type="password" id="tokenIssuerSecret" placeholder="TOKEN_ISSUER_SECRET de tu .env" style="width: 280px;"
+        autocomplete="off" />
       <button type="button" id="btnToggleIssuerSecret" title="Mostrar/ocultar">Mostrar</button>
     </div>
     <div class="row">
       <label>Project name (nombre del proyecto, ej. rifaexpress-backend):</label>
-      <input type="text" id="projectName" value="api-test-frontend" placeholder="Ej. rifaexpress-backend" style="width: 240px;" />
-    </div>
-    <div class="row">
-      <label>Company ID (UUID de la empresa/tenant, para canales y multitenancy):</label>
-      <input type="text" id="companyId" value="00000000-0000-4000-a000-000000000001" placeholder="UUID v4" style="width: 320px;" />
+      <input type="text" id="projectName" value="api-test-frontend" placeholder="Ej. rifaexpress-backend"
+        style="width: 240px;" />
       <button id="btnGetToken">Obtener token</button>
     </div>
     <div class="row">
@@ -107,20 +197,28 @@
 
   <div class="section" id="section2">
     <h2>2. Canales (WhatsApp)</h2>
+    <p style="margin: 0 0 8px 0; font-size: 12px; color: #555;">Para crear un canal se necesita el <strong>Company
+        ID</strong> (UUID de la empresa) y un <strong>nombre</strong>. El servicio devuelve el <code>channelId</code>
+      que el backend debe guardar.</p>
     <div class="row">
-      <label>Display name:</label>
-      <input type="text" id="channelDisplayName" placeholder="opcional" />
+      <label>Company ID (UUID de la empresa):</label>
+      <input type="text" id="companyId" placeholder="UUID v4 de la empresa" style="width: 320px;" />
+    </div>
+    <div class="row">
+      <label>Display name (nombre del canal, ej. Ventas):</label>
+      <input type="text" id="channelDisplayName" placeholder="Ej. Ventas" style="width: 200px;" />
     </div>
     <div class="row">
       <button id="btnCreateChannel">Crear canal</button>
-      <button id="btnListChannels">Listar canales</button>
+      <button id="btnListChannels">Listar canales (por companyId)</button>
     </div>
     <div class="row">
       <label>Channel ID (para status/delete/reconnect):</label>
       <input type="text" id="channelId" placeholder="UUID del canal" style="width: 320px;" />
       <button id="btnChannelStatus">Estado</button>
       <button id="btnChannelReconnect">Reconectar</button>
-      <button id="btnChannelUnpair" title="Borra la sesión y pide QR nuevo (útil si no puedes reconectar)">Desvincular y mostrar QR</button>
+      <button id="btnChannelUnpair" title="Borra la sesión y pide QR nuevo (útil si no puedes reconectar)">Desvincular y
+        mostrar QR</button>
       <button id="btnChannelDelete">Eliminar</button>
     </div>
   </div>
@@ -135,7 +233,8 @@
     </div>
     <div class="row">
       <label>Mensaje:</label>
-      <textarea id="notifMessage" rows="2" style="width: 400px;" placeholder="Texto o spintax {a|b}">Hola, prueba desde api_test</textarea>
+      <textarea id="notifMessage" rows="2" style="width: 400px;"
+        placeholder="Texto o spintax {a|b}">Hola, prueba desde api_test</textarea>
     </div>
     <div class="row">
       <button id="btnEnqueue">Encolar notificación</button>
@@ -155,7 +254,12 @@
       <label>recipient:</label>
       <input type="text" id="logRecipient" placeholder="ej: 573001234567" />
       <label>level:</label>
-      <select id="logLevel"><option value="INFO">INFO</option><option value="WARN">WARN</option><option value="ERROR">ERROR</option><option value="DEBUG">DEBUG</option></select>
+      <select id="logLevel">
+        <option value="INFO">INFO</option>
+        <option value="WARN">WARN</option>
+        <option value="ERROR">ERROR</option>
+        <option value="DEBUG">DEBUG</option>
+      </select>
     </div>
     <div class="row">
       <label>Mensaje:</label>
@@ -236,10 +340,8 @@
     const companyIdEl = document.getElementById('companyId');
     document.getElementById('btnGetToken').addEventListener('click', async () => {
       const projectName = projectNameEl.value.trim();
-      const companyId = companyIdEl.value.trim();
       const issuerSecret = tokenIssuerSecretEl.value.trim();
       if (!projectName) { log('Indica Project name (string)', true); return; }
-      if (!companyId) { log('Indica Company ID (UUID de la empresa/tenant)', true); return; }
       if (!issuerSecret) {
         log('Indica Token Issuer Secret (TOKEN_ISSUER_SECRET de tu .env).', true);
         return;
@@ -250,7 +352,7 @@
           'Content-Type': 'application/json',
           'X-Token-Issuer-Key': issuerSecret,
         },
-        body: JSON.stringify({ projectName, companyId }),
+        body: JSON.stringify({ projectName }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -269,9 +371,11 @@
 
     // ——— Canales ———
     document.getElementById('btnCreateChannel').addEventListener('click', async () => {
-      const displayName = document.getElementById('channelDisplayName').value.trim() || undefined;
-      const body = displayName ? { displayName } : {};
-      const data = await api('POST', '/channels', body);
+      const companyId = document.getElementById('companyId').value.trim();
+      const displayName = document.getElementById('channelDisplayName').value.trim();
+      if (!companyId) { log('Indica Company ID (UUID de la empresa)', true); return; }
+      if (!displayName) { log('Indica Display name del canal', true); return; }
+      const data = await api('POST', '/channels', { companyId, displayName });
       if (data.error) return;
       const cid = data.channelId || data.id || '';
       ['channelId', 'notifChannelId', 'logChannelId', 'wsChannelId'].forEach(id => {
@@ -287,7 +391,9 @@
     });
 
     document.getElementById('btnListChannels').addEventListener('click', async () => {
-      const data = await api('GET', '/channels');
+      const companyId = document.getElementById('companyId').value.trim();
+      const path = companyId ? '/channels?companyId=' + encodeURIComponent(companyId) : '/channels';
+      const data = await api('GET', path);
       if (data && data.error) return;
       logJson('Canales', Array.isArray(data) ? data : data);
     });
@@ -610,4 +716,5 @@
     updateQrChannelIdLabel();
   </script>
 </body>
+
 </html>

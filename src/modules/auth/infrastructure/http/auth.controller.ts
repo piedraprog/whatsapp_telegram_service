@@ -18,8 +18,8 @@ export class AuthController {
 
   @Post()
   getToken(@Body() body: AuthTokenDto) {
-    const { projectName, companyId } = body;
-    const payload = { projectName, sub: companyId };
+    const { projectName } = body;
+    const payload = { projectName };
 
     const apiKey = this.jwtService.sign(payload, {
       algorithm: 'HS384',

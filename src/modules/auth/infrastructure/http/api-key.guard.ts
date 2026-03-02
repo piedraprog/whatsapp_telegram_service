@@ -41,7 +41,6 @@ export class ApiKeyGuard implements CanActivate {
 
     try {
       const payload = this.jwtService.verify<{
-        sub?: string;
         projectName?: string;
       }>(token, {
         algorithms: ['HS384'],
