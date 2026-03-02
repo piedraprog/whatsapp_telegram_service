@@ -9,6 +9,9 @@ export enum LogLevel {
 
 export class SendLogDto {
   @IsUUID()
+  companyId: string;
+
+  @IsUUID()
   channelId: string;
 
   @IsString()

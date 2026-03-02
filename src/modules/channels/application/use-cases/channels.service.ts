@@ -116,7 +116,7 @@ export class ChannelsService {
 
     await this.notificationsProcessor.removeWorker(channelId);
     await this.baileysSessionService.destroySession(channelId);
-    await this.channelRepo.remove(channel);
+    await this.channelRepo.softRemove(channel);
   }
 
   async unpair(channelId: string): Promise<{ channelId: string; status: string }> {

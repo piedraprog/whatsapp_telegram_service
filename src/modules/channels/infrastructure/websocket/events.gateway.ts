@@ -140,6 +140,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @OnEvent('channel.status')
   handleChannelStatus(payload: ChannelStatusEvent): void {
     const data: Record<string, unknown> = {
+      channelId: payload.channelId,
       status: payload.status,
     };
     if (payload.phoneNumber != null) data.phoneNumber = payload.phoneNumber;
@@ -149,6 +150,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @OnEvent('notification.delivered')
   handleNotificationDelivered(payload: NotificationDeliveredEvent): void {
     this.server.to(this.roomForChannel(payload.channelId)).emit('notification.delivered', {
+      channelId: payload.channelId,
       jobId: payload.jobId,
       recipient: payload.recipient,
       deliveredAt: payload.deliveredAt,
@@ -158,6 +160,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @OnEvent('notification.failed')
   handleNotificationFailed(payload: NotificationFailedEvent): void {
     this.server.to(this.roomForChannel(payload.channelId)).emit('notification.failed', {
+      channelId: payload.channelId,
       jobId: payload.jobId,
       recipient: payload.recipient,
       error: payload.error,
@@ -172,13 +175,16 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   @OnEvent('channel.provider_switched')
   handleProviderSwitched(payload: { channelId: string }): void {
-    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.provider_switched', {});
+    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.provider_switched', {
+      channelId: payload.channelId,
+    });
   }
 
   /** Mensajes recibidos, presencia/typing, etc. Solo se reenvía por WS; no hay cola Redis. */
   @OnEvent('channel.incoming_event')
   handleIncomingEvent(payload: ChannelIncomingEventPayload): void {
     this.server.to(this.roomForChannel(payload.channelId)).emit('channel.incoming_event', {
+      channelId: payload.channelId,
       event: payload.event,
       data: payload.data,
     });

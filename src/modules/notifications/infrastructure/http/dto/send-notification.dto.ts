@@ -2,6 +2,9 @@ import { IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min } from 'class-
 
 export class SendNotificationDto {
   @IsUUID()
+  companyId: string;
+
+  @IsUUID()
   channelId: string;
 
   @IsString()

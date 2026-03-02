@@ -1,32 +1,16 @@
-import { Controller, Get, Param, ParseUUIDPipe, Req, UnauthorizedException } from '@nestjs/common';
-import type { Request } from 'express';
+import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
 import { ContingencyService } from './application/use-cases/contingency.service';
 import type { ContingencyLinksResponse } from './application/use-cases/contingency.service';
-
-interface JwtPayload {
-  sub?: string;
-  projectName?: string;
-}
 
 @Controller('channels')
 export class ContingencyController {
   constructor(private readonly contingencyService: ContingencyService) {}
 
-  private getCompanyId(req: Request): string {
-    const payload = (req as Request & { jwtPayload?: JwtPayload }).jwtPayload;
-    const companyId = payload?.sub;
-    if (!companyId) {
-      throw new UnauthorizedException('Token debe incluir sub (companyId UUID)');
-    }
-    return companyId;
-  }
-
   @Get(':id/contingency-links')
   async getContingencyLinks(
     @Param('id', ParseUUIDPipe) channelId: string,
-    @Req() req: Request,
+    @Query('companyId', ParseUUIDPipe) companyId: string,
   ): Promise<ContingencyLinksResponse> {
-    const companyId = this.getCompanyId(req);
     return this.contingencyService.generateLinks(channelId, companyId);
   }
 }

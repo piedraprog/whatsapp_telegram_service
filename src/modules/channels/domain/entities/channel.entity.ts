@@ -4,6 +4,7 @@ import {
   Entity,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
+  DeleteDateColumn,
 } from 'typeorm';
 import { ChannelStatus } from '../../../../shared/enums/channel-status.enum';
 import { WarmupStatus } from '../../../../shared/enums/warmup-status.enum';
@@ -45,4 +46,7 @@ export class Channel {
 
   @UpdateDateColumn()
   updatedAt: Date;
+
+  @DeleteDateColumn()
+  deletedAt?: Date;
 }

@@ -8,21 +8,13 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
-  Req,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import type { Request } from 'express';
 import { NotificationJob } from '../../domain/entities/notification-job.entity';
 import { NotificationsService } from '../../application/use-cases/notifications.service';
 import type { NotificationResponseDto } from './dto/notification-response.dto';
 import { SendNotificationDto } from './dto/send-notification.dto';
-
-interface JwtPayload {
-  sub?: string;
-  projectName?: string;
-}
 
 @Controller('notifications')
 export class NotificationsController {
@@ -32,22 +24,9 @@ export class NotificationsController {
     private readonly jobRepo: Repository<NotificationJob>,
   ) {}
 
-  private getCompanyId(req: Request): string {
-    const payload = (req as Request & { jwtPayload?: JwtPayload }).jwtPayload;
-    const companyId = payload?.sub;
-    if (!companyId) {
-      throw new UnauthorizedException('Token debe incluir sub (companyId UUID)');
-    }
-    return companyId;
-  }
-
   @Post()
-  async enqueue(
-    @Body() dto: SendNotificationDto,
-    @Req() req: Request,
-  ): Promise<NotificationResponseDto> {
-    const companyId = this.getCompanyId(req);
-    return this.notificationsService.enqueue(dto, companyId);
+  async enqueue(@Body() dto: SendNotificationDto): Promise<NotificationResponseDto> {
+    return this.notificationsService.enqueue(dto, dto.companyId);
   }
 
   @Get(':jobId/status')
