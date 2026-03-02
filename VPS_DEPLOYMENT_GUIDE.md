@@ -145,3 +145,17 @@ sudo systemctl restart nginx
 # Generar SSL (si tienes certbot)
 # sudo certbot --nginx -d wsnotification.drapie.dev
 ```
+
+
+## En el caso que haya que correr una migracion correr este comando 
+
+```bash 
+docker run --rm \
+  --env-file .env \
+  -e NODE_ENV=development \
+  --network shared_network \
+  whatsapp_telegram_service-whatsapp-api \
+  bun dist/main.js
+```
+
+

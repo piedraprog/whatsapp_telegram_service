@@ -25,7 +25,7 @@ async function bootstrap() {
   // CORS
   app.enableCors();
 
-  await app.listen(process.env.PORT ?? 3000);
+  await app.listen(process.env.PORT ?? 3000, '0.0.0.0');
   console.log(`🚀 WhatsApp Notification API running on port ${process.env.PORT ?? 3000}`);
 }
 bootstrap();
