@@ -12,8 +12,9 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
   bun install --frozen-lockfile --ignore-scripts --omit=optional
 
 # Use native patch utility to avoid Bun/SIGILL issues with patch-package
+# -N skips already applied patches, -f avoids interactive prompts
 RUN apk add --no-cache patch && \
-    patch -p1 < patches/@whiskeysockets+baileys+6.17.16.patch && \
+    (patch -p1 -N -f < patches/@whiskeysockets+baileys+6.17.16.patch || true) && \
     apk del patch
 
 COPY tsconfig*.json nest-cli.json ./
@@ -38,7 +39,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 
 # Use native patch utility in production stage as well
 RUN apk add --no-cache patch && \
-    patch -p1 < patches/@whiskeysockets+baileys+6.17.16.patch && \
+    (patch -p1 -N -f < patches/@whiskeysockets+baileys+6.17.16.patch || true) && \
     apk del patch
 
 COPY --from=builder --chown=bunuser:bunuser /app/dist ./dist
