@@ -8,12 +8,13 @@ COPY package.json bun.lock ./
 COPY patches ./patches
 
 # Install dependencies ignoring scripts and optional dependencies (msgpackr-extract)
-# msgpackr-extract is what causes SIGILL on CPUs without AVX/AVX2
 RUN --mount=type=cache,target=/root/.bun/install/cache \
   bun install --frozen-lockfile --ignore-scripts --omit=optional
 
-# Manually run patch-package since we ignored scripts
-RUN bun x patch-package
+# Use native patch utility to avoid Bun/SIGILL issues with patch-package
+RUN apk add --no-cache patch && \
+    patch -p1 < patches/@whiskeysockets+baileys+6.17.16.patch && \
+    apk del patch
 
 COPY tsconfig*.json nest-cli.json ./
 COPY src ./src
@@ -35,8 +36,10 @@ COPY --chown=bunuser:bunuser patches ./patches
 RUN --mount=type=cache,target=/root/.bun/install/cache \
   bun install --frozen-lockfile --production --ignore-scripts --omit=optional
 
-# Manually run patch-package
-RUN bun x patch-package
+# Use native patch utility in production stage as well
+RUN apk add --no-cache patch && \
+    patch -p1 < patches/@whiskeysockets+baileys+6.17.16.patch && \
+    apk del patch
 
 COPY --from=builder --chown=bunuser:bunuser /app/dist ./dist
 
