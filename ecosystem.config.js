@@ -1,21 +1,18 @@
 module.exports = {
   apps: [
     {
-      name: 'whatsapp-api',
-      script: 'dist/main.js',
-      interpreter: 'bun',
-      env: {
-        NODE_ENV: 'production',
-        MSG_PACKR_NO_EXTRACT: '1',
-        BUN_CONFIG_NO_AVX: '1',
-        NEST_CLI_BUILDER: 'tsc',
-      },
-      // Optimization and stability
-      max_memory_restart: '1G',
-      exp_backoff_restart_delay: 100,
+      name: 'whatsapp_api',
+      cwd: '/home/drapie/proyectos/whatsapp_telegram_service',
+      script: 'bun',
+      args: 'run start:dev',
+      interpreter: '',
+      instances: 1,
+      exec_mode: 'fork',
       watch: false,
+      error_file: '/home/rifa_user/logs/whatsapp-api.err.log',
+      out_file: '/home/rifa_user/logs/whatsapp-api.out.log',
       merge_logs: true,
-      log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
+      autorestart: true,
     },
   ],
 };
