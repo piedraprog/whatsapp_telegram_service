@@ -1,7 +1,12 @@
 # syntax=docker/dockerfile:1.4
 # Build stage: Bun (Homelab version - Bypass AVX Requirement)
-FROM oven/bun:1-alpine AS builder
+FROM oven/bun:1-alpine-baseline AS builder
 WORKDIR /app
+
+# Disable SWC and native modules that require AVX
+ENV MSG_PACKR_NO_EXTRACT=1
+ENV NEST_CLI_BUILDER=tsc
+ENV BUN_CONFIG_NO_AVX=1
 
 # Copy package files and patches
 COPY package.json bun.lock ./
@@ -19,12 +24,15 @@ RUN apk add --no-cache patch && \
 
 COPY tsconfig*.json nest-cli.json ./
 COPY src ./src
-RUN bun run build
+# Force tsc builder and avoid esbuild/swc during build
+RUN bun run build -- --builder tsc
 
 # Production stage
-FROM oven/bun:1-alpine AS production
+FROM oven/bun:1-alpine-baseline AS production
 WORKDIR /app
 ENV NODE_ENV=production
+ENV MSG_PACKR_NO_EXTRACT=1
+ENV BUN_CONFIG_NO_AVX=1
 
 # Security: Run as non-root user
 RUN addgroup -g 1001 -S bunuser && adduser -S bunuser -u 1001 -G bunuser
