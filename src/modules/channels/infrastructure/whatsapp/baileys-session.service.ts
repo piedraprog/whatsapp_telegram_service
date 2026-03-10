@@ -8,7 +8,12 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Repository } from 'typeorm';
-import makeWASocket, { DisconnectReason, getCodeFromWSError } from '@whiskeysockets/baileys';
+import makeWASocket, {
+  DisconnectReason,
+  getCodeFromWSError,
+  Browsers,
+  fetchLatestBaileysVersion,
+} from '@whiskeysockets/baileys';
 import { Channel } from '../../domain/entities/channel.entity';
 import { ChannelAuthState } from '../../domain/entities/channel-auth-state.entity';
 import { ChannelStatus } from '../../../../shared/enums/channel-status.enum';
@@ -65,10 +70,18 @@ export class BaileysSessionService implements OnModuleInit {
 
     const { state, saveCreds } = await usePostgresAuthState(channelId, this.authStateRepo);
 
+    // Obtener la última versión de WhatsApp Web apoyada por Baileys para evitar error 405
+    const { version, isLatest } = await fetchLatestBaileysVersion();
+    this.logger.log(
+      `Iniciando conexión para canal ${channelId} con WA versión: ${version.join('.')} (isLatest: ${isLatest})`,
+    );
+
     // Config mínima al estilo BuilderBot; fireInitQueries: false evita "bad-request" en init queries (fetchProps, etc.).
     // Logger legible en consola (evita JSON en una sola línea de pino). Compatible en runtime con pino.
     const sock = makeWASocket({
+      version,
       auth: state,
+      browser: Browsers.ubuntu('Chrome'),
       printQRInTerminal: false,
       fireInitQueries: false,
       syncFullHistory: false,
@@ -260,6 +273,7 @@ export class BaileysSessionService implements OnModuleInit {
       DisconnectReason.badSession, // 500 - sesión inválida o corrupta
       DisconnectReason.forbidden, // 403
       DisconnectReason.multideviceMismatch, // 411
+      405, // Method Not Allowed (a menudo por problemas de versión o bloqueo de cliente)
     ].includes(code);
   }
 
