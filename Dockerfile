@@ -33,6 +33,6 @@ USER bunuser
 EXPOSE 3601
 # Healthcheck sin wget/curl: usar Bun
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-  CMD bun -e "const port = Number(process.env.PORT || 3601); require('http').get(`http://127.0.0.1:${port}/health`, r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
+  CMD bun -e "const http=require('http'); const port=Number(process.env.PORT||3601); const req=http.get({host:'127.0.0.1', port, path:'/health'}, res => process.exit(res.statusCode===200?0:1)); req.on('error', () => process.exit(1));"
 
 CMD ["bun", "dist/main.js"]
