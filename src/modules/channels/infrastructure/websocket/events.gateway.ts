@@ -1,5 +1,4 @@
 import {
-  OnGatewayInit,
   OnGatewayConnection,
   OnGatewayDisconnect,
   WebSocketGateway,
@@ -9,7 +8,6 @@ import {
   ConnectedSocket,
 } from '@nestjs/websockets';
 import { OnEvent } from '@nestjs/event-emitter';
-import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Server } from 'socket.io';
 import type { Socket } from 'socket.io';
@@ -26,29 +24,30 @@ import type {
 const WS_UNAUTHORIZED = 4401;
 const CHANNEL_ROOM_PREFIX = 'channel:';
 
+function resolveWsCorsOrigins(): true | string[] {
+  const rawOrigins = process.env.WS_CORS_ORIGIN ?? process.env.CORS_ORIGIN;
+  if (!rawOrigins) return true;
+
+  const origins = rawOrigins
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  return origins.length === 0 || origins.includes('*') ? true : origins;
+}
+
 @WebSocketGateway({
-  cors: { origin: '*' },
+  cors: { origin: resolveWsCorsOrigins() },
   namespace: '/ws',
 })
-export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
+export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   server!: Server;
 
   /** channelId → Set of socket ids subscribed to that channel */
   private readonly subscriptions = new Map<string, Set<string>>();
 
-  constructor(
-    private readonly jwtService: JwtService,
-    private readonly configService: ConfigService,
-  ) {}
-
-  afterInit(server: Server): void {
-    const wsCorsOrigins = this.configService.get<string[]>('wsCorsOrigins') ?? ['*'];
-
-    server.engine.opts.cors = {
-      origin: wsCorsOrigins.includes('*') ? true : wsCorsOrigins,
-    };
-  }
+  constructor(private readonly jwtService: JwtService) {}
 
   handleConnection(client: Socket): void {
     const token = this.getTokenFromHandshake(client);

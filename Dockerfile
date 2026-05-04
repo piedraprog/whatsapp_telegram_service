@@ -16,6 +16,7 @@ RUN bun run build
 FROM oven/bun:1-alpine AS production
 WORKDIR /app
 ENV NODE_ENV=production
+ENV PORT=3601
 
 # Security: Run as non-root user
 RUN addgroup -g 1001 -S bunuser && adduser -S bunuser -u 1001 -G bunuser
@@ -29,9 +30,9 @@ COPY --from=builder --chown=bunuser:bunuser /app/dist ./dist
 # Switch to non-root user
 USER bunuser
 
-EXPOSE 3000
+EXPOSE 3601
 # Healthcheck sin wget/curl: usar Bun
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-  CMD bun -e "require('http').get('http://localhost:3000/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
+  CMD bun -e "const port = Number(process.env.PORT || 3601); require('http').get(`http://127.0.0.1:${port}/health`, r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
 
 CMD ["bun", "dist/main.js"]

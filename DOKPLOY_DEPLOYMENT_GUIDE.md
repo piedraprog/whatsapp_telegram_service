@@ -8,7 +8,7 @@ Crea un servicio nuevo en Dokploy apuntando a este repositorio y usa:
 
 - Build Type: `Dockerfile`
 - Dockerfile: `./Dockerfile`
-- Internal Port: `3000`
+- Internal Port: `3601`
 
 No hace falta mapear puertos manualmente si Dokploy va a exponer el dominio.
 
@@ -18,7 +18,7 @@ Configura estas variables en Dokploy:
 
 ```env
 NODE_ENV=production
-PORT=3000
+PORT=3601
 BASE_URL=https://wsnotification.tu-dominio.com
 TRUST_PROXY=true
 
