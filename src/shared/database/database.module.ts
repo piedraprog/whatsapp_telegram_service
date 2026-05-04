@@ -8,16 +8,24 @@ import { NotificationJob } from '../../modules/notifications/domain/entities/not
 @Module({
   imports: [
     TypeOrmModule.forRootAsync({
-      useFactory: (config: ConfigService) => ({
-        type: 'postgres',
-        host: config.get<string>('database.host'),
-        port: config.get<number>('database.port'),
-        database: config.get<string>('database.name'),
-        username: config.get<string>('database.user'),
-        password: config.get<string>('database.password'),
-        entities: [Channel, ChannelAuthState, NotificationJob],
-        synchronize: process.env.NODE_ENV !== 'production',
-      }),
+      useFactory: (config: ConfigService) => {
+        const url = config.get<string>('database.url');
+
+        return {
+          type: 'postgres',
+          ...(url
+            ? { url }
+            : {
+                host: config.get<string>('database.host'),
+                port: config.get<number>('database.port'),
+                database: config.get<string>('database.name'),
+                username: config.get<string>('database.user'),
+                password: config.get<string>('database.password'),
+              }),
+          entities: [Channel, ChannelAuthState, NotificationJob],
+          synchronize: process.env.NODE_ENV !== 'production',
+        };
+      },
       inject: [ConfigService],
     }),
   ],

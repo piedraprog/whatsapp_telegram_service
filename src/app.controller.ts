@@ -14,12 +14,13 @@ export class AppController {
   /** Para depuración: comprobar que el servidor responde y cómo conectar al WebSocket. En Network verás esta ruta. */
   @Public()
   @Get('ws-info')
-  getWsInfo(): { ok: boolean; namespace: string; message: string } {
+  getWsInfo(): { ok: boolean; namespace: string; path: string; message: string } {
     return {
       ok: true,
       namespace: '/ws',
+      path: '/socket.io',
       message:
-        'Conecta con Socket.IO a baseUrl/ws (auth.token = JWT). Suscríbete con emit("subscribe", { channelId }). El QR se obtiene por GET /channels/:id/qr; el WS envía channel.qr_available cuando hay QR y channel.status para desconexión.',
+        'Conecta con Socket.IO usando baseUrl + namespace /ws y path /socket.io (auth.token = JWT). Suscríbete con emit("subscribe", { channelId }). El QR se obtiene por GET /channels/:id/qr; el WS envía channel.qr_available cuando hay QR y channel.status para desconexión.',
     };
   }
 }

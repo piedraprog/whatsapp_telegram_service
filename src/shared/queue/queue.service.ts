@@ -14,9 +14,11 @@ export class QueueService implements OnModuleDestroy {
     if (!this.connection) {
       const host = this.configService.get<string>('redis.host');
       const port = this.configService.get<number>('redis.port');
+      const password = this.configService.get<string>('redis.password');
       this.connection = new IORedis({
         host: host ?? 'localhost',
         port: port ?? 6379,
+        password: password || undefined,
         maxRetriesPerRequest: null,
       });
     }

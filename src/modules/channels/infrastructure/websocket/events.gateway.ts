@@ -1,4 +1,5 @@
 import {
+  OnGatewayInit,
   OnGatewayConnection,
   OnGatewayDisconnect,
   WebSocketGateway,
@@ -8,6 +9,7 @@ import {
   ConnectedSocket,
 } from '@nestjs/websockets';
 import { OnEvent } from '@nestjs/event-emitter';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Server } from 'socket.io';
 import type { Socket } from 'socket.io';
@@ -28,14 +30,25 @@ const CHANNEL_ROOM_PREFIX = 'channel:';
   cors: { origin: '*' },
   namespace: '/ws',
 })
-export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class EventsGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   server!: Server;
 
   /** channelId → Set of socket ids subscribed to that channel */
   private readonly subscriptions = new Map<string, Set<string>>();
 
-  constructor(private readonly jwtService: JwtService) {}
+  constructor(
+    private readonly jwtService: JwtService,
+    private readonly configService: ConfigService,
+  ) {}
+
+  afterInit(server: Server): void {
+    const wsCorsOrigins = this.configService.get<string[]>('wsCorsOrigins') ?? ['*'];
+
+    server.engine.opts.cors = {
+      origin: wsCorsOrigins.includes('*') ? true : wsCorsOrigins,
+    };
+  }
 
   handleConnection(client: Socket): void {
     const token = this.getTokenFromHandshake(client);

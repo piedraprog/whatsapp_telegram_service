@@ -48,7 +48,41 @@ docker compose -f docker-compose.prod.yml up -d --build
 ```
 El puerto expuesto por defecto en el host es el `3001`.
 
-### 3. Despliegue en Homelab (CPU sin soporte AVX)
+### 3. Despliegue en Dokploy
+Pensado para desplegar el servicio directamente desde el `Dockerfile`, dejando que Dokploy gestione dominio, TLS y reverse proxy.
+
+```bash
+# Dokploy construye la imagen automáticamente desde el Dockerfile
+# Solo necesitas configurar las variables de entorno del servicio
+```
+
+Variables recomendadas en Dokploy:
+
+```env
+NODE_ENV=production
+PORT=3000
+BASE_URL=https://tu-dominio-del-ws
+TRUST_PROXY=true
+
+# HTTP y WS
+CORS_ORIGIN=https://admin.rifaexpress.com,https://rifaexpress.com
+WS_CORS_ORIGIN=https://admin.rifaexpress.com,https://rifaexpress.com
+
+# Base de datos
+DATABASE_URL=postgresql://usuario:password@host:5432/whatsapp_notifications
+
+# Redis
+REDIS_HOST=redis
+REDIS_PORT=6379
+REDIS_PASSWORD=tu_password_de_redis
+
+# Auth
+TOKEN_ISSUER_SECRET=secreto_largo_de_al_menos_32_caracteres
+```
+
+Consulta [DOKPLOY_DEPLOYMENT_GUIDE.md](./DOKPLOY_DEPLOYMENT_GUIDE.md) para el flujo completo.
+
+### 4. Despliegue en Homelab (CPU sin soporte AVX)
 Específico para hardware antiguo o CPUs que no soportan instrucciones AVX/AVX2. Este despliegue evita el crasheo de Bun al omitir el paquete `msgpackr-extract` y aplicar parches manualmente.
 
 ```bash
@@ -62,11 +96,22 @@ docker compose -f docker-compose.homelab.yml up -d --build
 
 | Variable | Requerido | Descripción |
 |----------|-----------|-------------|
-| `DATABASE_URL` | Sí | URL de conexión string para PostgreSQL. |
+| `DATABASE_URL` | Sí* | URL de conexión string para PostgreSQL. Recomendado en Dokploy. |
+| `DATABASE_HOST` | Sí* | Host de PostgreSQL cuando no se usa `DATABASE_URL`. |
+| `DATABASE_PORT` | Sí* | Puerto de PostgreSQL cuando no se usa `DATABASE_URL`. |
+| `DATABASE_NAME` | Sí* | Nombre de la base de datos cuando no se usa `DATABASE_URL`. |
+| `DATABASE_USER` | Sí* | Usuario de PostgreSQL cuando no se usa `DATABASE_URL`. |
+| `DATABASE_PASSWORD` | Sí* | Password de PostgreSQL cuando no se usa `DATABASE_URL`. |
 | `REDIS_HOST` | Sí | Host de la instancia de Redis. |
 | `REDIS_PORT` | Sí | Puerto de la instancia de Redis. |
+| `REDIS_PASSWORD` | No | Password de Redis si la instancia requiere autenticación. |
 | `TOKEN_ISSUER_SECRET` | Sí | Secreto para emitir JWTs (mínimo 32 caracteres). |
 | `PORT` | No | Puerto de escucha de la API (default: 3000). |
+| `CORS_ORIGIN` | No | Lista separada por comas para CORS HTTP. Usa `*` para permitir cualquier origen. |
+| `WS_CORS_ORIGIN` | No | Lista separada por comas para CORS de Socket.IO. Si no se define, hereda `CORS_ORIGIN`. |
+| `TRUST_PROXY` | No | Activa `trust proxy` para correr detrás de Dokploy/Nginx/Traefik. |
+
+`*` Debes usar `DATABASE_URL` o el bloque completo de `DATABASE_HOST`/`DATABASE_PORT`/`DATABASE_NAME`/`DATABASE_USER`/`DATABASE_PASSWORD`.
 
 ---
 
@@ -85,7 +130,7 @@ docker compose -f docker-compose.homelab.yml up -d --build
 
 ## WebSocket e Integración en Tiempo Real
 
-El servicio utiliza Socket.IO en el namespace `/ws` para notificar eventos.
+El servicio utiliza Socket.IO en el namespace `/ws` y el path `/socket.io` para notificar eventos.
 
 ### Eventos del Servidor
 - `channel.status`: Cambios en el estado de la conexión (CONNECTED, DISCONNECTED, QR_PENDING).
@@ -94,8 +139,16 @@ El servicio utiliza Socket.IO en el namespace `/ws` para notificar eventos.
 - `notification.failed`: Error en el proceso de envío.
 
 ### Suscripción
-Para recibir eventos de un canal específico, el cliente debe emitir:
-`socket.emit('subscribe', { channelId: "UUID-DEL-CANAL" })`
+Para recibir eventos de un canal específico, el cliente debe:
+
+```ts
+const socket = io('https://tu-dominio/ws', {
+  path: '/socket.io',
+  auth: { token: 'JWT' },
+});
+
+socket.emit('subscribe', { channelId: 'UUID-DEL-CANAL' });
+```
 
 ---
 
