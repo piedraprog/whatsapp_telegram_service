@@ -1,0 +1,57 @@
+# Graphify local graph exclusions
+# Keep scans project-scoped and omit secrets, generated output, dependencies, and tool indexes.
+
+# Secrets and local environment
+.env
+.env.*
+*.pem
+*.key
+credentials.json
+.credentials/
+secrets/
+.aws/
+.ssh/
+
+# WhatsApp sessions / auth state
+sessions/
+*.session.json
+
+# Dependencies and package managers
+node_modules/
+bun.lockb.tmp
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+bun.lock
+
+# Build/test output
+build/
+dist/
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+.tmp/
+tmp/
+
+# Framework/tool caches
+.angular/
+.astro/
+.netlify/
+.tanstack/
+.wrangler/
+.vite/
+.cache/
+
+# Agent and graph indexes
+.engram/
+.codegraph/
+.graphify/
+graphify-out/
+
+# Runtime/user uploads
+uploads/
+logs/
+*.log
+*.db
+*.sqlite

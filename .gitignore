@@ -66,3 +66,10 @@ yarn.lock
 package-lock.json
 pnpm-lock.yaml
 
+.angular/
+.env.*
+.codegraph/
+
+# Graphify local cache / output
+.graphify/
+graphify-out/
