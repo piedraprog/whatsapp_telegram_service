@@ -6,7 +6,7 @@ WORKDIR /app
 # Solo package.json + bun.lock: si no cambian, esta capa se reutiliza y no se vuelven a descargar dependencias
 COPY package.json bun.lock ./
 RUN --mount=type=cache,target=/root/.bun/install/cache \
-  bun install --frozen-lockfile
+  bun install --frozen-lockfile --ignore-scripts
 
 COPY tsconfig*.json nest-cli.json ./
 COPY src ./src

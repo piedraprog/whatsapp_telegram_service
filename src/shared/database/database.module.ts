@@ -23,7 +23,10 @@ import { NotificationJob } from '../../modules/notifications/domain/entities/not
                 password: config.get<string>('database.password'),
               }),
           entities: [Channel, ChannelAuthState, NotificationJob],
-          synchronize: process.env.NODE_ENV !== 'production',
+          synchronize:
+            process.env.DB_SYNCHRONIZE !== undefined
+              ? process.env.DB_SYNCHRONIZE === 'true'
+              : process.env.NODE_ENV !== 'production',
         };
       },
       inject: [ConfigService],

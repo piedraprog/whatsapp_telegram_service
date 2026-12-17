@@ -35,4 +35,4 @@ Para preguntas generales de soporte, diagnóstico, explicación o configuración
 
 - `.codegraph/` y `graphify-out/` son índices locales regenerables para agentes; mantenerlos en `.gitignore`, no versionarlos.
 - Servicio NestJS independiente (Baileys + BullMQ + PostgreSQL + Redis) para canales WhatsApp y envío asíncrono; se integra con RifaExpress, no es el backend principal.
-- RifaExpress como línea de trabajo activa está documentada como **cerrada** en el vault (`03_product/trabajo-hoy.md`); no reabrir backlog sin implementación contratada/pagada.
+- Estado producto (canónico): `03_product/trabajo-hoy.md` (v4.0 — activo como producto instalable dedicado Opción A, sin monorepo). Prioridad actual: estabilización, CVEs y despliegue limpio.

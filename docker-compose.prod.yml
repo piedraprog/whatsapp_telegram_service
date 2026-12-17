@@ -6,7 +6,7 @@ services:
     container_name: whatsapp-notification-api
     restart: unless-stopped
     ports:
-      - '3001:3000' # Mapeado al 3001 en el host para evitar colisiones
+      - '3601:3601'
     env_file: .env
     healthcheck:
       test:
@@ -14,7 +14,7 @@ services:
           'CMD',
           'bun',
           '-e',
-          "require('http').get('http://localhost:3000/health', r => process.exit(r.statusCode === 200 ? 0 : 1))",
+          "const http=require('http');const port=Number(process.env.PORT||3601);const req=http.get({host:'127.0.0.1',port,path:'/health'},r=>process.exit(r.statusCode===200?0:1));req.on('error',()=>process.exit(1));",
         ]
       interval: 30s
       timeout: 10s
