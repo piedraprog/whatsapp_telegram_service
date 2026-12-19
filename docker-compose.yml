@@ -1,13 +1,19 @@
 services:
   app:
     build: .
-    ports: ['3000:3000']
+    ports: ['3601:3601']
     env_file: .env
     depends_on:
-      db: { condition: service_healthy }
+      postgres: { condition: service_healthy }
       redis: { condition: service_started }
     healthcheck:
-      test: ['CMD', 'wget', '--spider', 'http://localhost:3000/health']
+      test:
+        [
+          'CMD',
+          'bun',
+          '-e',
+          "const http=require('http');const port=Number(process.env.PORT||3601);const req=http.get({host:'127.0.0.1',port,path:'/health'},r=>process.exit(r.statusCode===200?0:1));req.on('error',()=>process.exit(1));",
+        ]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -26,9 +32,8 @@ services:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      test: ['CMD-SHELL', 'pg_isready -U whatsapp_user -d whatsapp_notifications']
       interval: 10s
       timeout: 5s
       retries: 5

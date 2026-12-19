@@ -296,9 +296,8 @@ export class BaileysSessionService implements OnModuleInit {
     if (attempt >= MAX_RECONNECT_ATTEMPTS) {
       this.registry.delete(channelId);
       this.reconnectAttempts.delete(channelId);
-      this.authStateRepo.delete({ channelId }).catch(() => {});
-      this.logger.log(
-        `Sesión del canal ${channelId} borrada tras agotar reintentos; vuelve a usar Reconnect para obtener un QR nuevo.`,
+      this.logger.warn(
+        `Se agotaron los reintentos de reconexión para el canal ${channelId}. Se conserva channel_auth_state para evitar forzar un nuevo QR; reintenta reconectar cuando vuelva la conectividad.`,
       );
       return;
     }

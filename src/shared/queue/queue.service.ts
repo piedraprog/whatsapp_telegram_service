@@ -32,6 +32,11 @@ export class QueueService implements OnModuleDestroy {
     const queue = new Queue(`notifications-${channelId}`, {
       connection: this.getConnection(),
       defaultJobOptions: {
+        attempts: 3,
+        backoff: {
+          type: 'exponential',
+          delay: 5000,
+        },
         removeOnComplete: true,
         removeOnFail: 100,
       },

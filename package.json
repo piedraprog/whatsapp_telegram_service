@@ -48,16 +48,16 @@
     "@whiskeysockets/baileys": "6.17.16",
     "bullmq": "5.70.1",
     "class-transformer": "0.5.1",
-    "class-validator": "0.14.3",
+    "class-validator": "^0.14.4",
     "ioredis": "5.9.3",
-    "joi": "18.0.2",
+    "joi": "^18.3.1",
     "libphonenumber-js": "1.12.37",
     "pg": "8.18.0",
     "qrcode-terminal": "0.12.0",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
-    "socket.io": "4.8.3",
-    "typeorm": "0.3.28",
+    "socket.io": "^4.8.4",
+    "typeorm": "^0.3.31",
     "winston": "3.19.0"
   },
   "devDependencies": {
@@ -107,5 +107,21 @@
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
+  },
+  "overrides": {
+    "proxy-addr": ">=2.0.8",
+    "cross-spawn": ">=7.1.0",
+    "body-parser": ">=2.4.0",
+    "ws": ">=8.21.0",
+    "socket.io-parser": ">=4.2.7",
+    "engine.io": ">=6.6.7",
+    "axios": ">=1.15.2",
+    "form-data": ">=4.0.6",
+    "lodash": ">=4.17.23",
+    "protobufjs": ">=7.5.6",
+    "music-metadata": ">=11.12.2",
+    "js-yaml": ">=4.3.0",
+    "multer": ">=2.1.0",
+    "flatted": ">=3.4.0"
   }
 }

@@ -3,4 +3,4 @@
 
 # Ejecuta tests y lint con Bun
 # bun run test
-bun lint-staged
+bunx lint-staged
