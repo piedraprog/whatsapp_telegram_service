@@ -27,19 +27,25 @@ export class HeartbeatService {
 
   @Interval(CHECK_INTERVAL_MS)
   async checkDeadChannels(): Promise<void> {
-    const redis = this.queueService.getConnection();
     const activeChannels = this.channelRegistry.getByStatus(ChannelStatus.CONNECTED);
-    for (const entry of activeChannels) {
-      const key = `heartbeat:${entry.channelId}`;
-      const alive = await redis.exists(key);
-      if (!alive) {
+    if (activeChannels.length === 0) {
+      return;
+    }
+
+    const redis = this.queueService.getConnection();
+    const keys = activeChannels.map((entry) => `heartbeat:${entry.channelId}`);
+    const values = await redis.mget(...keys);
+
+    const deadEntries = activeChannels.filter((_, idx) => values[idx] === null);
+    await Promise.all(
+      deadEntries.map((entry) => {
         this.eventEmitter.emit(CHANNEL_STATUS_EVENT, {
           channelId: entry.channelId,
           companyId: entry.companyId,
           status: 'DISCONNECTED',
         });
-        await this.baileysSessionService.reconnect(entry.channelId);
-      }
-    }
+        return this.baileysSessionService.reconnect(entry.channelId);
+      }),
+    );
   }
 }

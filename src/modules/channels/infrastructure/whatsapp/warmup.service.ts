@@ -41,19 +41,33 @@ export class WarmupService {
   }
 
   /**
-   * Incrementa el contador diario y verifica si alcanzó el límite.
-   * Si alcanzó el límite, emite evento channel.limit_reached.
-   * @returns true si se pudo incrementar, false si ya estaba en el límite
+   * Incrementa atómicamente dailySentCount en PostgreSQL (evita race conditions read-modify-write).
+   * Emite channel.limit_reached si alcanzó el límite diario.
    */
   async incrementAndCheck(channelId: string): Promise<boolean> {
-    const channel = await this.channelRepo.findOne({ where: { id: channelId } });
+    const channel = await this.channelRepo.findOne({
+      where: { id: channelId },
+      select: ['id', 'companyId', 'warmupStatus', 'dailySentCount'],
+    });
     if (!channel) return false;
 
     const limit = this.getDailyLimit(channel);
-    if (channel.dailySentCount >= limit) return false;
+    const updateResult = await this.channelRepo
+      .createQueryBuilder()
+      .update(Channel)
+      .set({ dailySentCount: () => '"dailySentCount" + 1' })
+      .where('id = :id', { id: channelId })
+      .andWhere('"dailySentCount" < :limit', { limit })
+      .returning(['dailySentCount'])
+      .execute();
 
-    const newCount = channel.dailySentCount + 1;
-    await this.channelRepo.update({ id: channelId }, { dailySentCount: newCount });
+    if (!updateResult.affected) {
+      return false;
+    }
+
+    const newCount =
+      Number((updateResult.raw?.[0] as { dailySentCount?: number } | undefined)?.dailySentCount) ||
+      channel.dailySentCount + 1;
 
     if (newCount >= limit) {
       this.eventEmitter.emit(CHANNEL_LIMIT_REACHED_EVENT, {
@@ -70,28 +84,32 @@ export class WarmupService {
 
   @Cron('0 0 * * *')
   async dailyReset(): Promise<void> {
-    const channels = await this.channelRepo.find();
+    const channels = await this.channelRepo.find({
+      select: ['id', 'createdAt', 'warmupStatus'],
+    });
     const now = new Date();
 
-    for (const channel of channels) {
-      const days = daysSince(channel.createdAt);
-      let warmupStatus = channel.warmupStatus;
+    await Promise.all(
+      channels.map((channel) => {
+        const days = daysSince(channel.createdAt);
+        let warmupStatus = channel.warmupStatus;
 
-      if (channel.warmupStatus === WarmupStatus.WARMUP_INITIAL && days >= DAYS_TO_GROWING) {
-        warmupStatus = WarmupStatus.WARMUP_GROWING;
-      }
-      if (channel.warmupStatus === WarmupStatus.WARMUP_GROWING && days >= DAYS_TO_WARMED_UP) {
-        warmupStatus = WarmupStatus.WARMED_UP;
-      }
+        if (channel.warmupStatus === WarmupStatus.WARMUP_INITIAL && days >= DAYS_TO_GROWING) {
+          warmupStatus = WarmupStatus.WARMUP_GROWING;
+        }
+        if (channel.warmupStatus === WarmupStatus.WARMUP_GROWING && days >= DAYS_TO_WARMED_UP) {
+          warmupStatus = WarmupStatus.WARMED_UP;
+        }
 
-      await this.channelRepo.update(
-        { id: channel.id },
-        {
-          dailySentCount: 0,
-          dailyResetAt: now,
-          warmupStatus,
-        },
-      );
-    }
+        return this.channelRepo.update(
+          { id: channel.id },
+          {
+            dailySentCount: 0,
+            dailyResetAt: now,
+            warmupStatus,
+          },
+        );
+      }),
+    );
   }
 }
