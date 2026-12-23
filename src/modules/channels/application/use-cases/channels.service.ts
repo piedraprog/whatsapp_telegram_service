@@ -56,6 +56,7 @@ export class ChannelsService {
   > {
     const channels = await this.channelRepo.find({
       where: companyId ? { companyId } : {},
+      select: ['id', 'displayName', 'status', 'phoneNumber', 'createdAt'],
       order: { createdAt: 'DESC' },
     });
     return channels.map((ch) => ({
