@@ -15,6 +15,7 @@ import { NotificationJob } from '../../domain/entities/notification-job.entity';
 import { NotificationsService } from '../../application/use-cases/notifications.service';
 import type { NotificationResponseDto } from './dto/notification-response.dto';
 import { SendNotificationDto } from './dto/send-notification.dto';
+import { UpdateJobStatusDto } from './dto/update-job-status.dto';
 
 @Controller('notifications')
 export class NotificationsController {
@@ -59,7 +60,7 @@ export class NotificationsController {
   @Patch(':jobId/status')
   async markManuallySent(
     @Param('jobId', ParseUUIDPipe) jobId: string,
-    @Body() body: { status: 'MANUALLY_SENT' },
+    @Body() body: UpdateJobStatusDto,
   ): Promise<{ jobId: string; status: string }> {
     if (body.status !== 'MANUALLY_SENT') {
       throw new BadRequestException('Solo se puede marcar como MANUALLY_SENT');

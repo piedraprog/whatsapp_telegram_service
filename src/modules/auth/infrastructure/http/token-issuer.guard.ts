@@ -1,13 +1,21 @@
+import { timingSafeEqual } from 'crypto';
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 const HEADER_TOKEN_ISSUER = 'x-token-issuer-key';
 
+function safeEquals(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) {
+    return false;
+  }
+  return timingSafeEqual(bufA, bufB);
+}
+
 /**
  * Guard para la ruta POST /auth (emisión de tokens).
- * Solo quien envíe el secreto TOKEN_ISSUER_SECRET en el header X-Token-Issuer-Key
- * puede solicitar un token JWT por proyecto. Así solo tú (o los backends que tú autorices)
- * pueden generar tokens; el resto de la API se usa con el Bearer token ya emitido.
+ * Compara X-Token-Issuer-Key con TOKEN_ISSUER_SECRET en tiempo constante (timingSafeEqual).
  */
 @Injectable()
 export class TokenIssuerGuard implements CanActivate {
@@ -20,9 +28,10 @@ export class TokenIssuerGuard implements CanActivate {
       throw new UnauthorizedException('Token issuer is not configured');
     }
 
-    const provided = request.headers[HEADER_TOKEN_ISSUER.toLowerCase()];
+    const rawProvided = request.headers[HEADER_TOKEN_ISSUER.toLowerCase()];
+    const provided = Array.isArray(rawProvided) ? rawProvided[0] : rawProvided;
 
-    if (!provided || provided !== secret) {
+    if (!provided || typeof provided !== 'string' || !safeEquals(provided, secret)) {
       throw new UnauthorizedException(
         'Missing or invalid X-Token-Issuer-Key. Only the service owner can request project tokens.',
       );

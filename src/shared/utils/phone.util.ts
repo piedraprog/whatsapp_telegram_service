@@ -4,12 +4,19 @@ import { BadRequestException } from '@nestjs/common';
 const DIGITS_ONLY_LENGTH_MIN = 10;
 const DIGITS_ONLY_LENGTH_MAX = 15;
 
+export function getDefaultPhoneCountry(): CountryCode {
+  const envCountry = (process.env.DEFAULT_PHONE_COUNTRY || 'VE').trim().toUpperCase();
+  return (envCountry.length === 2 ? envCountry : 'VE') as CountryCode;
+}
+
 /**
  * Normaliza un número de teléfono a formato E.164 sin el prefijo `+`.
- * Si libphonenumber no lo reconoce pero son solo dígitos con código de país (10–15),
- * se acepta igual para WhatsApp (p. ej. +58424178063).
+ * Usa DEFAULT_PHONE_COUNTRY (por defecto VE; configurable por instancia dedicada, ej. EC).
  */
-export function normalizePhone(raw: string, defaultCountry: CountryCode = 'VE'): string {
+export function normalizePhone(
+  raw: string,
+  defaultCountry: CountryCode = getDefaultPhoneCountry(),
+): string {
   const trimmed = raw.trim();
   if (!trimmed) {
     throw new BadRequestException('Número de teléfono vacío');

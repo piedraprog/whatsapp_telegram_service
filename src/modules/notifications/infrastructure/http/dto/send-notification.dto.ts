@@ -25,4 +25,9 @@ export class SendNotificationDto {
   @IsInt()
   @Min(0)
   customTtlMs?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  idempotencyKey?: string;
 }

@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import { Channel } from '../../domain/entities/channel.entity';
 import { ChannelStatus } from '../../../../shared/enums/channel-status.enum';
 import { NotificationsProcessorService } from '../../../notifications/infrastructure/queue/notifications.processor';
+import { QueueService } from '../../../../shared/queue/queue.service';
 import { BaileysSessionService } from '../../infrastructure/whatsapp/baileys-session.service';
 import { ChannelRegistry } from '../../infrastructure/whatsapp/channel-registry.service';
 import type { CreateChannelDto } from '../../infrastructure/http/dto/create-channel.dto';
@@ -18,6 +19,7 @@ export class ChannelsService {
     private readonly registry: ChannelRegistry,
     private readonly baileysSessionService: BaileysSessionService,
     private readonly notificationsProcessor: NotificationsProcessorService,
+    private readonly queueService: QueueService,
   ) {}
 
   async create(
@@ -115,6 +117,7 @@ export class ChannelsService {
     if (!channel) throw new NotFoundException('Canal no encontrado');
 
     await this.notificationsProcessor.removeWorker(channelId);
+    await this.queueService.removeQueue(channelId);
     await this.baileysSessionService.destroySession(channelId);
     await this.channelRepo.softRemove(channel);
   }

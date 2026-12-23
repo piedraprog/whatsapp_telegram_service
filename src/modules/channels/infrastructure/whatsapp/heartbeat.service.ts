@@ -4,8 +4,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { QueueService } from '../../../../shared/queue/queue.service';
 import { ChannelStatus } from '../../../../shared/enums/channel-status.enum';
 import { ChannelRegistry } from './channel-registry.service';
-import { BaileysSessionService } from './baileys-session.service';
-import { CHANNEL_STATUS_EVENT } from './baileys-session.service';
+import { BaileysSessionService, CHANNEL_STATUS_EVENT } from './baileys-session.service';
 
 const HEARTBEAT_TTL_SEC = 60;
 const CHECK_INTERVAL_MS = 45_000;
@@ -16,7 +15,7 @@ export class HeartbeatService {
     private readonly queueService: QueueService,
     private readonly channelRegistry: ChannelRegistry,
     @Inject(forwardRef(() => BaileysSessionService))
-    private readonly baileysSessionService: BaileysSessionService,
+    private readonly baileysSessionService: { reconnect: (channelId: string) => Promise<void> },
     private readonly eventEmitter: EventEmitter2,
   ) {}
 

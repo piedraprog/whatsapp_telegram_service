@@ -1,9 +1,20 @@
-import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  PrimaryColumn,
+} from 'typeorm';
 import { ChannelType } from '../../../../shared/enums/channel-type.enum';
 import { JobStatus } from '../../../../shared/enums/job-status.enum';
 import { Channel } from '../../../channels/domain/entities/channel.entity';
 
 @Entity('notification_jobs')
+@Index(['channelId', 'status', 'expiresAt'])
+@Index(['companyId'])
+@Index(['idempotencyKey'], { unique: true, where: '"idempotencyKey" IS NOT NULL' })
 export class NotificationJob {
   @PrimaryColumn('uuid')
   id: string;
@@ -49,6 +60,9 @@ export class NotificationJob {
 
   @Column({ type: 'varchar', length: 100, nullable: true })
   bullJobId: string | null;
+
+  @Column({ type: 'varchar', length: 160, nullable: true })
+  idempotencyKey: string | null;
 
   @ManyToOne(() => Channel)
   @JoinColumn({ name: 'channelId' })
