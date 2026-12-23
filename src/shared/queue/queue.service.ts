@@ -1,10 +1,11 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import IORedis from 'ioredis';
 import { Queue, type ConnectionOptions, type Job, type JobsOptions } from 'bullmq';
 
 @Injectable()
 export class QueueService implements OnModuleDestroy {
+  private readonly logger = new Logger(QueueService.name);
   private readonly queues = new Map<string, Queue>();
   private connection: IORedis | null = null;
 
@@ -35,16 +36,27 @@ export class QueueService implements OnModuleDestroy {
         password: opts.password,
         maxRetriesPerRequest: null,
       });
+      this.connection.on('error', (err) => {
+        this.logger.error(`Redis connection error: ${err.message}`);
+      });
     }
     return this.connection;
   }
 
-  async pingRedis(): Promise<boolean> {
+  async pingRedis(timeoutMs = 2000): Promise<boolean> {
+    let timer: NodeJS.Timeout | undefined;
     try {
-      const pong = await this.getConnection().ping();
+      const pong = await Promise.race([
+        this.getConnection().ping(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Redis ping timeout')), timeoutMs);
+        }),
+      ]);
       return pong === 'PONG';
     } catch {
       return false;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Cron } from '@nestjs/schedule';
 import { Repository } from 'typeorm';
@@ -23,6 +23,7 @@ function daysSince(date: Date): number {
 
 @Injectable()
 export class WarmupService {
+  private readonly logger = new Logger(WarmupService.name);
   constructor(
     @InjectRepository(Channel)
     private readonly channelRepo: Repository<Channel>,
@@ -84,32 +85,38 @@ export class WarmupService {
 
   @Cron('0 0 * * *')
   async dailyReset(): Promise<void> {
-    const channels = await this.channelRepo.find({
-      select: ['id', 'createdAt', 'warmupStatus'],
-    });
-    const now = new Date();
+    try {
+      const channels = await this.channelRepo.find({
+        select: ['id', 'createdAt', 'warmupStatus'],
+      });
+      const now = new Date();
 
-    await Promise.all(
-      channels.map((channel) => {
-        const days = daysSince(channel.createdAt);
-        let warmupStatus = channel.warmupStatus;
+      await Promise.all(
+        channels.map((channel) => {
+          const days = daysSince(channel.createdAt);
+          let warmupStatus = channel.warmupStatus;
 
-        if (channel.warmupStatus === WarmupStatus.WARMUP_INITIAL && days >= DAYS_TO_GROWING) {
-          warmupStatus = WarmupStatus.WARMUP_GROWING;
-        }
-        if (channel.warmupStatus === WarmupStatus.WARMUP_GROWING && days >= DAYS_TO_WARMED_UP) {
-          warmupStatus = WarmupStatus.WARMED_UP;
-        }
+          if (channel.warmupStatus === WarmupStatus.WARMUP_INITIAL && days >= DAYS_TO_GROWING) {
+            warmupStatus = WarmupStatus.WARMUP_GROWING;
+          }
+          if (channel.warmupStatus === WarmupStatus.WARMUP_GROWING && days >= DAYS_TO_WARMED_UP) {
+            warmupStatus = WarmupStatus.WARMED_UP;
+          }
 
-        return this.channelRepo.update(
-          { id: channel.id },
-          {
-            dailySentCount: 0,
-            dailyResetAt: now,
-            warmupStatus,
-          },
-        );
-      }),
-    );
+          return this.channelRepo.update(
+            { id: channel.id },
+            {
+              dailySentCount: 0,
+              dailyResetAt: now,
+              warmupStatus,
+            },
+          );
+        }),
+      );
+    } catch (err) {
+      this.logger.error(
+        `Warmup dailyReset failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 }

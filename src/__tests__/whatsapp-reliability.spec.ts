@@ -1,3 +1,19 @@
+jest.mock('@whiskeysockets/baileys', () => ({
+  __esModule: true,
+  default: jest.fn(),
+  Browsers: { ubuntu: jest.fn(() => ['Ubuntu', 'Chrome', '22.04.4']) },
+  DisconnectReason: {
+    connectionClosed: 428,
+    connectionLost: 408,
+    timedOut: 408,
+    restartRequired: 515,
+    loggedOut: 401,
+  },
+  fetchLatestBaileysVersion: jest.fn(async () => ({ version: [2, 3000, 0], isLatest: true })),
+  initAuthCreds: jest.fn(() => ({})),
+  BufferJSON: { replacer: undefined, reviver: undefined },
+}));
+
 import { UnauthorizedException } from '@nestjs/common';
 import {
   encryptJsonValue,

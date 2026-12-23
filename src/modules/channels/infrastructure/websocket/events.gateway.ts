@@ -65,8 +65,11 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   handleDisconnect(client: Socket): void {
-    for (const socketIds of this.subscriptions.values()) {
+    for (const [channelId, socketIds] of this.subscriptions.entries()) {
       socketIds.delete(client.id);
+      if (socketIds.size === 0) {
+        this.subscriptions.delete(channelId);
+      }
     }
   }
 
@@ -132,10 +135,15 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
     };
   }
 
+  private emitToChannel(channelId: string, event: string, data: unknown): void {
+    if (!this.server) return;
+    this.server.to(this.roomForChannel(channelId)).emit(event, data);
+  }
+
   /** Solo notifica que hay QR disponible; el frontend obtiene el QR por GET /channels/:id/qr */
   @OnEvent('channel.qr')
   handleQrAvailable(payload: ChannelQrEvent): void {
-    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.qr_available', {
+    this.emitToChannel(payload.channelId, 'channel.qr_available', {
       channelId: payload.channelId,
     });
   }
@@ -143,7 +151,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   /** Código de vinculación generado (también devuelto en POST /channels/:id/pairing-code) */
   @OnEvent('channel.pairing_code')
   handlePairingCode(payload: ChannelPairingCodeEvent): void {
-    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.pairing_code', {
+    this.emitToChannel(payload.channelId, 'channel.pairing_code', {
       channelId: payload.channelId,
       pairingCode: payload.pairingCode,
     });
@@ -156,12 +164,12 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
       status: payload.status,
     };
     if (payload.phoneNumber != null) data.phoneNumber = payload.phoneNumber;
-    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.status', data);
+    this.emitToChannel(payload.channelId, 'channel.status', data);
   }
 
   @OnEvent('notification.delivered')
   handleNotificationDelivered(payload: NotificationDeliveredEvent): void {
-    this.server.to(this.roomForChannel(payload.channelId)).emit('notification.delivered', {
+    this.emitToChannel(payload.channelId, 'notification.delivered', {
       channelId: payload.channelId,
       jobId: payload.jobId,
       recipient: payload.recipient,
@@ -171,7 +179,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   @OnEvent('notification.failed')
   handleNotificationFailed(payload: NotificationFailedEvent): void {
-    this.server.to(this.roomForChannel(payload.channelId)).emit('notification.failed', {
+    this.emitToChannel(payload.channelId, 'notification.failed', {
       channelId: payload.channelId,
       jobId: payload.jobId,
       recipient: payload.recipient,
@@ -182,12 +190,12 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   @OnEvent('channel.limit_reached')
   handleLimitReached(payload: ChannelLimitReachedEvent): void {
-    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.limit_reached', payload);
+    this.emitToChannel(payload.channelId, 'channel.limit_reached', payload);
   }
 
   @OnEvent('channel.provider_switched')
   handleProviderSwitched(payload: { channelId: string }): void {
-    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.provider_switched', {
+    this.emitToChannel(payload.channelId, 'channel.provider_switched', {
       channelId: payload.channelId,
     });
   }
@@ -195,7 +203,7 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   /** Mensajes recibidos, presencia/typing, etc. Solo se reenvía por WS; no hay cola Redis. */
   @OnEvent('channel.incoming_event')
   handleIncomingEvent(payload: ChannelIncomingEventPayload): void {
-    this.server.to(this.roomForChannel(payload.channelId)).emit('channel.incoming_event', {
+    this.emitToChannel(payload.channelId, 'channel.incoming_event', {
       channelId: payload.channelId,
       event: payload.event,
       data: payload.data,

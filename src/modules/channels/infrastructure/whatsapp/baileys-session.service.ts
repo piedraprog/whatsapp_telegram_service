@@ -87,10 +87,20 @@ export class BaileysSessionService implements OnModuleInit, OnModuleDestroy {
   }
 
   async initSession(channelId: string, companyId: string): Promise<void> {
-    if (this.registry.has(channelId)) {
+    if (this.registry.has(channelId) || this.initializingChannels.has(channelId)) {
       return;
     }
+    this.initializingChannels.add(channelId);
+    try {
+      await this.initSessionInternal(channelId, companyId);
+    } finally {
+      this.initializingChannels.delete(channelId);
+    }
+  }
 
+  private readonly initializingChannels = new Set<string>();
+
+  private async initSessionInternal(channelId: string, companyId: string): Promise<void> {
     const { state, saveCreds } = await usePostgresAuthState(channelId, this.authStateRepo);
 
     // Obtener la última versión de WhatsApp Web apoyada por Baileys para evitar error 405
@@ -134,38 +144,44 @@ export class BaileysSessionService implements OnModuleInit, OnModuleDestroy {
       }
 
       if (update.connection === 'open') {
-        this.reconnectAttempts.delete(channelId);
-        this.reconnectingChannels.delete(channelId);
-        this.clearReconnectTimeout(channelId);
-        this.clearHeartbeatInterval(channelId);
-        this.registry.clearQr(channelId);
-        const extractedPhone = sock.user?.id
-          ? sock.user.id.split('@')[0].split(':')[0].replace(/\D/g, '') || null
-          : null;
-        const channel = await this.channelRepo.findOne({
-          where: { id: channelId },
-          select: ['phoneNumber'],
-        });
-        const resolvedPhone = extractedPhone || channel?.phoneNumber || null;
-        const phoneLabel = resolvedPhone ? ` | ${resolvedPhone}` : '';
-        this.logger.log(`Canal ${channelId}${phoneLabel} | conexión abierta`);
-        this.registry.updateStatus(channelId, ChannelStatus.CONNECTED);
-        this.registry.updateHeartbeat(channelId);
-        await this.channelRepo.update(
-          { id: channelId },
-          {
+        try {
+          this.reconnectAttempts.delete(channelId);
+          this.reconnectingChannels.delete(channelId);
+          this.clearReconnectTimeout(channelId);
+          this.clearHeartbeatInterval(channelId);
+          this.registry.clearQr(channelId);
+          const extractedPhone = sock.user?.id
+            ? sock.user.id.split('@')[0].split(':')[0].replace(/\D/g, '') || null
+            : null;
+          const channel = await this.channelRepo.findOne({
+            where: { id: channelId },
+            select: ['phoneNumber'],
+          });
+          const resolvedPhone = extractedPhone || channel?.phoneNumber || null;
+          const phoneLabel = resolvedPhone ? ` | ${resolvedPhone}` : '';
+          this.logger.log(`Canal ${channelId}${phoneLabel} | conexión abierta`);
+          this.registry.updateStatus(channelId, ChannelStatus.CONNECTED);
+          this.registry.updateHeartbeat(channelId);
+          await this.channelRepo.update(
+            { id: channelId },
+            {
+              status: ChannelStatus.CONNECTED,
+              phoneNumber: resolvedPhone,
+              lastHeartbeatAt: new Date(),
+            },
+          );
+          this.startHeartbeat(channelId);
+          this.eventEmitter.emit(CHANNEL_STATUS_EVENT, {
+            channelId,
+            companyId,
             status: ChannelStatus.CONNECTED,
-            phoneNumber: resolvedPhone,
-            lastHeartbeatAt: new Date(),
-          },
-        );
-        this.startHeartbeat(channelId);
-        this.eventEmitter.emit(CHANNEL_STATUS_EVENT, {
-          channelId,
-          companyId,
-          status: ChannelStatus.CONNECTED,
-          phoneNumber: resolvedPhone ?? undefined,
-        });
+            phoneNumber: resolvedPhone ?? undefined,
+          });
+        } catch (openErr) {
+          this.logger.error(
+            `Error procesando apertura de canal ${channelId}: ${openErr instanceof Error ? openErr.message : String(openErr)}`,
+          );
+        }
       }
 
       if (update.connection === 'close') {
@@ -326,6 +342,7 @@ export class BaileysSessionService implements OnModuleInit, OnModuleDestroy {
   }
 
   private scheduleReconnect(channelId: string, companyId: string, firstDelayMs?: number): void {
+    this.clearReconnectTimeout(channelId);
     const attempt = this.reconnectAttempts.get(channelId) ?? 0;
     if (attempt >= MAX_RECONNECT_ATTEMPTS) {
       this.registry.delete(channelId);
@@ -364,6 +381,8 @@ export class BaileysSessionService implements OnModuleInit, OnModuleDestroy {
 
   private startHeartbeat(channelId: string): void {
     this.clearHeartbeatInterval(channelId);
+    // Primer beat inmediato para evitar falsos desconectados en la primera ventana de 30s
+    void this.heartbeatService.beat(channelId).catch(() => {});
     const interval = setInterval(() => {
       this.heartbeatService.beat(channelId).catch(() => {});
     }, HEARTBEAT_INTERVAL_MS);
@@ -412,6 +431,12 @@ export class BaileysSessionService implements OnModuleInit, OnModuleDestroy {
     this.reconnectAttempts.delete(channelId);
 
     if (entry) {
+      try {
+        entry.socket.ev.removeAllListeners('connection.update');
+        entry.socket.ev.removeAllListeners('creds.update');
+      } catch {
+        // ignore
+      }
       try {
         await entry.socket.logout();
       } catch {
