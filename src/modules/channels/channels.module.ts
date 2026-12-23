@@ -6,12 +6,14 @@ import { WhatsappModule } from './whatsapp.module';
 import { ChannelsController } from './infrastructure/http/channels.controller';
 import { ChannelsService } from './application/use-cases/channels.service';
 import { GatewayModule } from './infrastructure/websocket/gateway.module';
+import { QueueModule } from '../../shared/queue/queue.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Channel]),
     WhatsappModule,
     GatewayModule,
+    QueueModule,
     forwardRef(() => NotificationsModule),
   ],
   controllers: [ChannelsController],

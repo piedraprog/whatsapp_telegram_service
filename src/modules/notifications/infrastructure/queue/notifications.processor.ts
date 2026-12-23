@@ -60,11 +60,12 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
   createWorker(channelId: string): void {
     if (this.workers.has(channelId)) return;
 
+    // Conexión Redis dedicada por Worker (evita contención de comandos bloqueantes de BullMQ)
     const worker = new Worker<NotificationJobData>(
       `notifications-${channelId}`,
       (job) => this.processJob(job),
       {
-        connection: this.queueService.getConnection(),
+        connection: this.queueService.getConnectionOptions(),
         concurrency: CONCURRENCY_WHATSAPP,
       },
     );
@@ -86,9 +87,18 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
 
     const jobEntity = await this.jobRepo.findOne({
       where: { id: jobId },
-      select: ['companyId'],
+      select: ['companyId', 'status'],
     });
     const companyId = jobEntity?.companyId ?? '';
+
+    // Idempotencia: nunca reenviar si ya fue entregado, marcado manual o expirado
+    if (
+      jobEntity?.status === JobStatus.DELIVERED ||
+      jobEntity?.status === JobStatus.MANUALLY_SENT ||
+      jobEntity?.status === JobStatus.EXPIRED
+    ) {
+      return;
+    }
 
     if (new Date() > new Date(data.expiresAt)) {
       await this.jobRepo.update({ id: jobId }, { status: JobStatus.EXPIRED });
@@ -134,9 +144,21 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
         await this.queueService.addJob(channelId, { ...data }, { delay: 60 * 60 * 1000 });
         return;
       }
+
+      // Verificar cooldown ANTES de consumir cuota diaria del rate limiter
+      const requiredWaitMs = await this.recipientCooldownService.getRequiredWaitMs(
+        channelId,
+        recipient,
+      );
+      if (requiredWaitMs > 0) {
+        await this.jobRepo.update({ id: jobId }, { status: JobStatus.QUEUED });
+        await this.queueService.addJob(channelId, { ...data }, { delay: requiredWaitMs });
+        return;
+      }
+
       const canSendRate = await this.rateLimiterService.canSendTo(channelId, recipient, companyId);
       if (!canSendRate) {
-        const errorMsg = 'Rate limit: máximo 2 mensajes por destinatario por día';
+        const errorMsg = 'Rate limit diario por destinatario excedido';
         await this.jobRepo.update({ id: jobId }, { status: JobStatus.FAILED, error: errorMsg });
         this.eventEmitter.emit(NOTIFICATION_FAILED_EVENT, {
           channelId,
@@ -148,15 +170,7 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
         });
         return;
       }
-      const requiredWaitMs = await this.recipientCooldownService.getRequiredWaitMs(
-        channelId,
-        recipient,
-      );
-      if (requiredWaitMs > 0) {
-        await this.jobRepo.update({ id: jobId }, { status: JobStatus.QUEUED });
-        await this.queueService.addJob(channelId, { ...data }, { delay: requiredWaitMs });
-        return;
-      }
+
       await this.baileysSessionService.sendMessage(channelId, recipient, message);
       await this.recipientCooldownService.recordSend(channelId, recipient);
       await this.warmupService.incrementAndCheck(channelId);
@@ -172,21 +186,27 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
       });
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : String(err);
+      const maxAttempts = job.opts?.attempts ?? 1;
+      const isFinalAttempt = (job.attemptsMade ?? 0) + 1 >= maxAttempts;
 
-      await this.jobRepo.update({ id: jobId }, { status: JobStatus.FAILED, error: errorMessage });
-      const reason: NotificationFailedReason =
-        errorMessage.toLowerCase().includes('disconnect') ||
-        errorMessage.toLowerCase().includes('no disponible')
-          ? 'CHANNEL_DISCONNECTED'
-          : 'SEND_ERROR';
-      this.eventEmitter.emit(NOTIFICATION_FAILED_EVENT, {
-        channelId,
-        companyId,
-        jobId,
-        recipient,
-        error: errorMessage,
-        reason,
-      });
+      if (isFinalAttempt) {
+        await this.jobRepo.update({ id: jobId }, { status: JobStatus.FAILED, error: errorMessage });
+        const reason: NotificationFailedReason =
+          errorMessage.toLowerCase().includes('disconnect') ||
+          errorMessage.toLowerCase().includes('no disponible')
+            ? 'CHANNEL_DISCONNECTED'
+            : 'SEND_ERROR';
+        this.eventEmitter.emit(NOTIFICATION_FAILED_EVENT, {
+          channelId,
+          companyId,
+          jobId,
+          recipient,
+          error: errorMessage,
+          reason,
+        });
+      } else {
+        await this.jobRepo.update({ id: jobId }, { status: JobStatus.QUEUED, error: errorMessage });
+      }
       throw err;
     }
   }

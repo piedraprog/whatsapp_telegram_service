@@ -9,33 +9,40 @@ import {
   type SignalDataTypeMap,
   type SignalDataSet,
 } from '@whiskeysockets/baileys';
-import type { ChannelAuthState } from '../../domain/entities/channel-auth-state.entity';
+import { ChannelAuthState } from '../../domain/entities/channel-auth-state.entity';
+import { decryptJsonValue, encryptJsonValue } from '../../../../shared/utils/encryption.util';
 
 const CREDS_KEY = 'creds';
+const MAX_KEY_CACHE_SIZE = 2000;
 
-/**
- * Serializa un valor para guardar en JSONB (convierte Buffer/Uint8Array a objeto plano).
- */
 function serializeForDb<T>(data: T): Record<string, unknown> {
   const str = JSON.stringify(data, BufferJSON.replacer);
-  return JSON.parse(str) as Record<string, unknown>;
+  const plain = JSON.parse(str) as Record<string, unknown>;
+  return encryptJsonValue(plain);
 }
 
-/**
- * Deserializa un valor leído de JSONB (restaura Buffer/Uint8Array).
- */
 function deserializeFromDb<T>(value: Record<string, unknown>): T {
-  const str = JSON.stringify(value);
+  const decrypted = decryptJsonValue(value);
+  const str = JSON.stringify(decrypted);
   return JSON.parse(str, BufferJSON.reviver) as T;
 }
 
+function setBoundedCache(cache: Map<string, unknown>, key: string, value: unknown): void {
+  if (cache.has(key)) {
+    cache.delete(key);
+  }
+  cache.set(key, value);
+  if (cache.size > MAX_KEY_CACHE_SIZE) {
+    const oldestKey = cache.keys().next().value;
+    if (oldestKey !== undefined) {
+      cache.delete(oldestKey);
+    }
+  }
+}
+
 /**
- * Crea un AuthenticationState de Baileys que persiste credenciales y keys en PostgreSQL.
- * Permite que las sesiones sobrevivan reinicios del proceso.
- *
- * @param channelId - ID del canal (UUID)
- * @param repository - Repositorio TypeORM de ChannelAuthState
- * @returns state y saveCreds para usar en makeWASocket({ auth: ... })
+ * Crea un AuthenticationState de Baileys que persiste credenciales y keys en PostgreSQL
+ * con cifrado opcional AES-256-GCM, cache LRU acotada y escrituras transaccionales.
  */
 export async function usePostgresAuthState(
   channelId: string,
@@ -85,14 +92,16 @@ export async function usePostgresAuthState(
               value as unknown as proto.Message.IAppStateSyncKeyData,
             ) as unknown as SignalDataTypeMap[T];
           }
-          keyCache.set(`${type}-${id}`, value);
+          setBoundedCache(keyCache, `${type}-${id}`, value);
           result[id] = value;
         }
       }
 
       for (const id of ids) {
-        const cached = keyCache.get(`${type}-${id}`);
+        const cacheKey = `${type}-${id}`;
+        const cached = keyCache.get(cacheKey);
         if (cached !== undefined) {
+          setBoundedCache(keyCache, cacheKey, cached);
           result[id] = cached as SignalDataTypeMap[T];
         }
       }
@@ -115,7 +124,7 @@ export async function usePostgresAuthState(
             keyCache.delete(key);
             toDelete.push(key);
           } else {
-            keyCache.set(key, value);
+            setBoundedCache(keyCache, key, value);
             toUpsert.push({
               channelId,
               key,
@@ -125,14 +134,21 @@ export async function usePostgresAuthState(
         }
       }
 
-      if (toDelete.length > 0) {
-        await repository.delete({ channelId, key: In(toDelete) });
+      if (toDelete.length === 0 && toUpsert.length === 0) {
+        return;
       }
-      if (toUpsert.length > 0) {
-        await repository.upsert(toUpsert as Parameters<Repository<ChannelAuthState>['upsert']>[0], {
-          conflictPaths: ['channelId', 'key'],
-        });
-      }
+
+      await repository.manager.transaction(async (manager) => {
+        const txRepo = manager.getRepository(ChannelAuthState);
+        if (toDelete.length > 0) {
+          await txRepo.delete({ channelId, key: In(toDelete) });
+        }
+        if (toUpsert.length > 0) {
+          await txRepo.upsert(toUpsert as Parameters<Repository<ChannelAuthState>['upsert']>[0], {
+            conflictPaths: ['channelId', 'key'],
+          });
+        }
+      });
     },
   };
 

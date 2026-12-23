@@ -5,6 +5,7 @@ import {
   Get,
   NotFoundException,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
 } from '@nestjs/common';
@@ -39,7 +40,7 @@ export class ChannelsController {
   }
 
   @Get(':id/qr')
-  async getQr(@Param('id') id: string): Promise<{ qr: string; expiresAt: string }> {
+  async getQr(@Param('id', ParseUUIDPipe) id: string): Promise<{ qr: string; expiresAt: string }> {
     const data = await this.channelsService.getQr(id);
     if (!data) {
       throw new NotFoundException(
@@ -54,29 +55,33 @@ export class ChannelsController {
 
   @Post(':id/pairing-code')
   async requestPairingCode(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RequestPairingCodeDto,
   ): Promise<{ pairingCode: string }> {
     return this.channelsService.requestPairingCode(id, dto);
   }
 
   @Get(':id/status')
-  async getStatus(@Param('id') id: string) {
+  async getStatus(@Param('id', ParseUUIDPipe) id: string) {
     return this.channelsService.getStatus(id);
   }
 
   @Delete(':id')
-  async delete(@Param('id') id: string): Promise<void> {
+  async delete(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     await this.channelsService.delete(id);
   }
 
   @Post(':id/unpair')
-  async unpair(@Param('id') id: string): Promise<{ channelId: string; status: string }> {
+  async unpair(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<{ channelId: string; status: string }> {
     return this.channelsService.unpair(id);
   }
 
   @Post(':id/reconnect')
-  async reconnect(@Param('id') id: string): Promise<{ channelId: string; status: string }> {
+  async reconnect(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<{ channelId: string; status: string }> {
     return this.channelsService.reconnect(id);
   }
 }

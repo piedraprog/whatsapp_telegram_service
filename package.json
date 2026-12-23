@@ -19,7 +19,6 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "prepare": "husky",
-    "postinstall": "patch-package",
     "db:start": "./scripts/db-start.sh",
     "db:stop": "./scripts/db-stop.sh",
     "db:reset": "./scripts/db-reset.sh"
@@ -45,7 +44,7 @@
     "@nestjs/schedule": "6.1.1",
     "@nestjs/typeorm": "11.0.0",
     "@nestjs/websockets": "11.1.14",
-    "@whiskeysockets/baileys": "6.17.16",
+    "@whiskeysockets/baileys": "7.3.0",
     "bullmq": "5.70.1",
     "class-transformer": "0.5.1",
     "class-validator": "^0.14.4",

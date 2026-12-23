@@ -41,6 +41,21 @@ export class NotificationsService {
       throw new ForbiddenException('El canal no pertenece al proyecto');
     }
 
+    if (dto.idempotencyKey?.trim()) {
+      const existing = await this.jobRepo.findOne({
+        where: { idempotencyKey: dto.idempotencyKey.trim() },
+      });
+      if (existing) {
+        return {
+          jobId: existing.id,
+          status: existing.status,
+          channelStatus: channel.status,
+          ttlMs: existing.ttlMs,
+          expiresAt: existing.expiresAt.toISOString(),
+        };
+      }
+    }
+
     const recipient = normalizePhone(dto.recipient);
 
     const ttlMs = calculateTtl(dto, channel.status);
@@ -59,6 +74,7 @@ export class NotificationsService {
       status: JobStatus.QUEUED,
       ttlMs,
       expiresAt,
+      idempotencyKey: dto.idempotencyKey?.trim() || null,
     });
     await this.jobRepo.save(jobEntity);
 

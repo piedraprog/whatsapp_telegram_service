@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   Logger,
+  OnModuleDestroy,
   OnModuleInit,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -36,11 +37,12 @@ export const CHANNEL_STATUS_EVENT = 'channel.status';
 export const CHANNEL_PAIRING_CODE_EVENT = 'channel.pairing_code';
 
 @Injectable()
-export class BaileysSessionService implements OnModuleInit {
+export class BaileysSessionService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(BaileysSessionService.name);
   private reconnectAttempts = new Map<string, number>();
   private reconnectTimeouts = new Map<string, NodeJS.Timeout>();
   private heartbeatIntervals = new Map<string, NodeJS.Timeout>();
+  private reconnectingChannels = new Set<string>();
 
   constructor(
     private readonly registry: ChannelRegistry,
@@ -63,6 +65,27 @@ export class BaileysSessionService implements OnModuleInit {
     }
   }
 
+  onModuleDestroy(): void {
+    for (const interval of this.heartbeatIntervals.values()) {
+      clearInterval(interval);
+    }
+    this.heartbeatIntervals.clear();
+
+    for (const timeout of this.reconnectTimeouts.values()) {
+      clearTimeout(timeout);
+    }
+    this.reconnectTimeouts.clear();
+    this.reconnectingChannels.clear();
+
+    for (const [, entry] of this.registry.getAll()) {
+      try {
+        entry.socket?.end(undefined);
+      } catch {
+        // ignore on shutdown
+      }
+    }
+  }
+
   async initSession(channelId: string, companyId: string): Promise<void> {
     if (this.registry.has(channelId)) {
       return;
@@ -82,7 +105,6 @@ export class BaileysSessionService implements OnModuleInit {
       version,
       auth: state,
       browser: Browsers.ubuntu('Chrome'),
-      printQRInTerminal: false,
       fireInitQueries: false,
       syncFullHistory: false,
       logger: createReadableBaileysLogger(channelId) as Parameters<
@@ -113,24 +135,36 @@ export class BaileysSessionService implements OnModuleInit {
 
       if (update.connection === 'open') {
         this.reconnectAttempts.delete(channelId);
+        this.reconnectingChannels.delete(channelId);
         this.clearReconnectTimeout(channelId);
         this.clearHeartbeatInterval(channelId);
         this.registry.clearQr(channelId);
+        const extractedPhone = sock.user?.id
+          ? sock.user.id.split('@')[0].split(':')[0].replace(/\D/g, '') || null
+          : null;
         const channel = await this.channelRepo.findOne({
           where: { id: channelId },
           select: ['phoneNumber'],
         });
-        const phoneLabel = channel?.phoneNumber ? ` | ${channel.phoneNumber}` : '';
+        const resolvedPhone = extractedPhone || channel?.phoneNumber || null;
+        const phoneLabel = resolvedPhone ? ` | ${resolvedPhone}` : '';
         this.logger.log(`Canal ${channelId}${phoneLabel} | conexión abierta`);
         this.registry.updateStatus(channelId, ChannelStatus.CONNECTED);
         this.registry.updateHeartbeat(channelId);
-        await this.channelRepo.update({ id: channelId }, { status: ChannelStatus.CONNECTED });
+        await this.channelRepo.update(
+          { id: channelId },
+          {
+            status: ChannelStatus.CONNECTED,
+            phoneNumber: resolvedPhone,
+            lastHeartbeatAt: new Date(),
+          },
+        );
         this.startHeartbeat(channelId);
         this.eventEmitter.emit(CHANNEL_STATUS_EVENT, {
           channelId,
           companyId,
           status: ChannelStatus.CONNECTED,
-          phoneNumber: channel?.phoneNumber ?? undefined,
+          phoneNumber: resolvedPhone ?? undefined,
         });
       }
 
@@ -433,17 +467,30 @@ export class BaileysSessionService implements OnModuleInit {
   }
 
   private async reconnectWithChannel(channelId: string, companyId: string): Promise<void> {
-    const entry = this.registry.get(channelId);
-    if (entry) {
-      try {
-        entry.socket.end(undefined);
-      } catch {
-        // ignore
-      }
-      this.registry.delete(channelId);
+    if (this.reconnectingChannels.has(channelId)) {
+      this.logger.debug(`Reconexión ya en curso para canal ${channelId}, omitiendo duplicado`);
+      return;
     }
-    await this.clearAppStateSyncKeys(channelId);
-    await this.initSession(channelId, companyId);
+    this.reconnectingChannels.add(channelId);
+    this.clearReconnectTimeout(channelId);
+
+    try {
+      const entry = this.registry.get(channelId);
+      if (entry) {
+        try {
+          entry.socket.ev.removeAllListeners('connection.update');
+          entry.socket.ev.removeAllListeners('creds.update');
+          entry.socket.end(undefined);
+        } catch {
+          // ignore
+        }
+        this.registry.delete(channelId);
+      }
+      await this.clearAppStateSyncKeys(channelId);
+      await this.initSession(channelId, companyId);
+    } finally {
+      this.reconnectingChannels.delete(channelId);
+    }
   }
 
   /**

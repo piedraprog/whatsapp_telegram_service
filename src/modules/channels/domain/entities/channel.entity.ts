@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
   DeleteDateColumn,
@@ -10,6 +11,8 @@ import { ChannelStatus } from '../../../../shared/enums/channel-status.enum';
 import { WarmupStatus } from '../../../../shared/enums/warmup-status.enum';
 
 @Entity('channels')
+@Index(['companyId'])
+@Index(['status'])
 export class Channel {
   @PrimaryGeneratedColumn('uuid')
   id: string;
