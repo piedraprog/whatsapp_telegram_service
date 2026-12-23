@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, ForbiddenException, Get } from '@nestjs/common';
 import { AppService } from './app.service';
 import { Public } from './modules/auth/infrastructure/http/public.decorator';
 
@@ -11,10 +11,13 @@ export class AppController {
     return this.appService.getHello();
   }
 
-  /** Para depuración: comprobar que el servidor responde y cómo conectar al WebSocket. En Network verás esta ruta. */
+  /** Para depuración: comprobar que el servidor responde y cómo conectar al WebSocket. */
   @Public()
   @Get('ws-info')
   getWsInfo(): { ok: boolean; namespace: string; path: string; message: string } {
+    if (process.env.NODE_ENV === 'production') {
+      throw new ForbiddenException('Debug endpoint disabled in production');
+    }
     return {
       ok: true,
       namespace: '/ws',

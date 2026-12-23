@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Repository } from 'typeorm';
@@ -30,6 +30,7 @@ const CONCURRENCY_WHATSAPP = 1;
 
 @Injectable()
 export class NotificationsProcessorService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(NotificationsProcessorService.name);
   private readonly workers = new Map<string, Worker>();
 
   constructor(
@@ -69,6 +70,9 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
         concurrency: CONCURRENCY_WHATSAPP,
       },
     );
+    worker.on('error', (err) => {
+      this.logger.error(`BullMQ worker error (channel ${channelId}): ${err.message}`);
+    });
 
     this.workers.set(channelId, worker);
   }
@@ -119,27 +123,30 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
 
     try {
       const channel = await this.channelRepo.findOne({ where: { id: channelId } });
-      if (!channel || !this.warmupService.canSend(channel)) {
-        if (channel) {
-          const dailyLimit = this.warmupService.getDailyLimit(channel);
-          this.eventEmitter.emit('channel.limit_reached', {
-            channelId,
-            companyId,
-            limitType: 'warmup',
-            currentCount: channel.dailySentCount,
-            dailyLimit,
-            message: `Canal ${channelId} alcanzó el límite de warm-up: ${channel.dailySentCount}/${dailyLimit} msgs/día`,
-          });
-        } else {
-          this.eventEmitter.emit('channel.limit_reached', {
-            channelId,
-            companyId,
-            limitType: 'warmup',
-            currentCount: 0,
-            dailyLimit: 0,
-            message: `Canal ${channelId} no encontrado o sin capacidad`,
-          });
-        }
+      if (!channel) {
+        const errorMsg = `Canal ${channelId} eliminado o no encontrado`;
+        await this.jobRepo.update({ id: jobId }, { status: JobStatus.FAILED, error: errorMsg });
+        this.eventEmitter.emit(NOTIFICATION_FAILED_EVENT, {
+          channelId,
+          companyId,
+          jobId,
+          recipient,
+          error: errorMsg,
+          reason: 'CHANNEL_DISCONNECTED' as NotificationFailedReason,
+        });
+        return;
+      }
+
+      if (!this.warmupService.canSend(channel)) {
+        const dailyLimit = this.warmupService.getDailyLimit(channel);
+        this.eventEmitter.emit('channel.limit_reached', {
+          channelId,
+          companyId,
+          limitType: 'warmup',
+          currentCount: channel.dailySentCount,
+          dailyLimit,
+          message: `Canal ${channelId} alcanzó el límite de warm-up: ${channel.dailySentCount}/${dailyLimit} msgs/día`,
+        });
         await this.jobRepo.update({ id: jobId }, { status: JobStatus.QUEUED });
         await this.queueService.addJob(channelId, { ...data }, { delay: 60 * 60 * 1000 });
         return;
@@ -172,11 +179,23 @@ export class NotificationsProcessorService implements OnModuleInit, OnModuleDest
       }
 
       await this.baileysSessionService.sendMessage(channelId, recipient, message);
-      await this.recipientCooldownService.recordSend(channelId, recipient);
-      await this.warmupService.incrementAndCheck(channelId);
 
+      // El mensaje ya salió por WhatsApp: fallos de bookkeeping nunca deben disparar reenvío duplicado
       const now = new Date();
-      await this.jobRepo.update({ id: jobId }, { status: JobStatus.DELIVERED, deliveredAt: now });
+      await Promise.allSettled([
+        this.recipientCooldownService.recordSend(channelId, recipient),
+        this.warmupService.incrementAndCheck(channelId),
+        this.jobRepo.update({ id: jobId }, { status: JobStatus.DELIVERED, deliveredAt: now }),
+      ]).then((results) => {
+        for (const r of results) {
+          if (r.status === 'rejected') {
+            this.logger.warn(
+              `Post-send bookkeeping failed for job ${jobId}: ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`,
+            );
+          }
+        }
+      });
+
       this.eventEmitter.emit(NOTIFICATION_DELIVERED_EVENT, {
         channelId,
         companyId,

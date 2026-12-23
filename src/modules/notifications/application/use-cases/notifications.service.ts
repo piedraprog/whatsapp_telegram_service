@@ -41,9 +41,10 @@ export class NotificationsService {
       throw new ForbiddenException('El canal no pertenece al proyecto');
     }
 
-    if (dto.idempotencyKey?.trim()) {
+    const idempotencyKey = dto.idempotencyKey?.trim() || null;
+    if (idempotencyKey) {
       const existing = await this.jobRepo.findOne({
-        where: { idempotencyKey: dto.idempotencyKey.trim() },
+        where: { idempotencyKey, companyId },
       });
       if (existing) {
         return {
@@ -74,9 +75,28 @@ export class NotificationsService {
       status: JobStatus.QUEUED,
       ttlMs,
       expiresAt,
-      idempotencyKey: dto.idempotencyKey?.trim() || null,
+      idempotencyKey,
     });
-    await this.jobRepo.save(jobEntity);
+    try {
+      await this.jobRepo.save(jobEntity);
+    } catch (err) {
+      const code =
+        (err as { code?: string; driverError?: { code?: string } })?.code ??
+        (err as { driverError?: { code?: string } })?.driverError?.code;
+      if (code === '23505' && idempotencyKey) {
+        const winner = await this.jobRepo.findOne({ where: { idempotencyKey, companyId } });
+        if (winner) {
+          return {
+            jobId: winner.id,
+            status: winner.status,
+            channelStatus: channel.status,
+            ttlMs: winner.ttlMs,
+            expiresAt: winner.expiresAt.toISOString(),
+          };
+        }
+      }
+      throw err;
+    }
 
     const priority = dto.priority ?? 5;
     const bullJob = await this.queueService.addJob(
